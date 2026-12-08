@@ -26,10 +26,10 @@ namespace XAU.Views.Pages
             InitializeComponent();
         }
 
-        private void UnlockButton(object sender, RoutedEventArgs e)
+        private async void UnlockButton(object sender, RoutedEventArgs e)
         {
             ButtonBase SelectedAchievement = sender as ButtonBase;
-            ViewModel.UnlockAchievement(Convert.ToInt32(SelectedAchievement.Tag));
+            await ViewModel.UnlockAchievement(Convert.ToInt32(SelectedAchievement.Tag));
         }
 
         private void FilterBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -49,12 +49,10 @@ namespace XAU.Views.Pages
             }
         }
 
-
-
         private void AutoUnlockBtn_Click(object sender, RoutedEventArgs e)
         {
             _miscViewModel.SelectedTabIndex = 4;
-            _miscViewModel.UpdateInfoAutoUnlocker();
+            MiscViewModel.AutoUnlock_NeedUIUpdate = true;
             _navigationService.Navigate(typeof(MiscPage));
         }
 

@@ -17,6 +17,7 @@ using Wpf.Ui.Controls;
 using Wpf.Ui.Services;
 using XAU.Util.Diagnostics;
 using XAU.Util.Logging;
+using XAU.Views.Pages;
 using static XAU.ViewModels.Pages.AchievementsViewModel;
 
 
@@ -178,10 +179,17 @@ namespace XAU.ViewModels.Pages
             return sb.Length == 0 ? "<empty>" : sb.ToString();
         }
 
+        public static bool AutoUnlock_NeedUIUpdate = false;
         public void OnNavigatedTo()
         {
             if (!IsInitialized && HomeViewModel.InitComplete)
                 InitializeViewModel();
+
+            if(AutoUnlock_NeedUIUpdate)
+            {
+                AutoUnlock_NeedUIUpdate = false;
+                UpdateInfoAutoUnlocker();
+            }
         }
 
         public void OnNavigatedFrom()
@@ -798,7 +806,8 @@ namespace XAU.ViewModels.Pages
         public bool AutoUnlocker_IsEnable = false;
         public int ReaminingAchivement = 0;
         public bool AutoUnlocker_IsInfoGet = false;
-        public string AutoUnlock_GameName = "";
+        public bool AutoUnlocker_ShutdownIsEnabled = false;
+        [ObservableProperty] private string _autoUnlockGameName = "";
         public ObservableCollection<AchievementsViewModel.DGAchievement>AutoUnlock_FilteredAchievements{ get; } = new ObservableCollection<AchievementsViewModel.DGAchievement>();
 
         public void FilterAutoUnlockAchievements(int TypeOrder)
@@ -854,7 +863,7 @@ namespace XAU.ViewModels.Pages
 
         public void UpdateInfoAutoUnlocker()
         {
-            AutoUnlock_GameName = _achievementsViewModel.GameName;
+            AutoUnlockGameName = _achievementsViewModel.GameName;
             AutoUnlocker_IsInfoGet = true;
         }
         
@@ -864,7 +873,7 @@ namespace XAU.ViewModels.Pages
 
             if (string.IsNullOrWhiteSpace(targetTitleId) || targetTitleId == "0")
             {
-                AutoUnlock_GameName = "No Game Selected";
+                AutoUnlockGameName = "No Game Selected";
                 return false;
             }
 
@@ -907,6 +916,8 @@ namespace XAU.ViewModels.Pages
             if (!await CheckSameGameAutoUnlockerAsync())
                 return false;
 
+            UpdateRemains();
+
             // Clear old achievements
             while (AutoUnlock_FilteredAchievements.Count > 0 && (AutoUnlock_FilteredAchievements[0].ProgressState == StringConstants.Achieved || !AutoUnlock_FilteredAchievements[0].IsUnlockable))
             {
@@ -916,7 +927,6 @@ namespace XAU.ViewModels.Pages
             // Check the queue
             if (AutoUnlock_FilteredAchievements.Count == 0)
             {
-                UpdateRemains();
                 Debug.WriteLine("AutoUnlock: NO ACHIEVEMENTS FOUND");
                 return false;
             }
@@ -932,33 +942,18 @@ namespace XAU.ViewModels.Pages
 
             Debug.WriteLine("Unlocking: " + AchievementSelected.Name);
 
-            // Launch the unlock
-            _achievementsViewModel.UnlockAchievement(AchievementIndex);
+            await _achievementsViewModel.UnlockAchievement(AchievementIndex);
 
-            // Wait for confirmation (maximum 15 seconds)
-            int timeout = 15000;
-            int elapsed = 0;
-
-            while (elapsed < timeout)
+            if (AchievementSelected.ProgressState == StringConstants.Achieved)
             {
-                if (AchievementSelected.ProgressState == StringConstants.Achieved)
-                {
-                    // Removing the unlocked achievement from the list
-                    AutoUnlock_FilteredAchievements.Remove(AchievementSelected);
+                AutoUnlock_FilteredAchievements.Remove(AchievementSelected);
+                UpdateRemains();
 
-                    UpdateRemains();
-
-                    Debug.WriteLine("Successfully unlocked: " + AchievementSelected.Name);
-
-                    return true;
-                }
-
-                await Task.Delay(250);
-                elapsed += 250;
+                Debug.WriteLine("Successfully unlocked: " + AchievementSelected.Name);
+                return true;
             }
 
-            Debug.WriteLine("Unlock timeout: " + AchievementSelected.Name);
-
+            Debug.WriteLine("Unlock failed: " + AchievementSelected.Name);
             return false;
         }
         #endregion

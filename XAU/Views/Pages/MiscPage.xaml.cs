@@ -69,9 +69,13 @@ namespace XAU.Views.Pages
         }
 
         #region AutoUnlocker
+
         private int TimeBuffSecond = 0;
+        private int TimeBuffSecondShutdown = 0;
+        private bool ShutdownTimeStarted = false;
         private int TimerTickRate = 1;
         private int AproxFinishTime = 0;
+        private string AutoUnlockStartedGameName = string.Empty;
 
         private void UpdateUIListAchivement()
         {
@@ -84,6 +88,20 @@ namespace XAU.Views.Pages
             }
         }
 
+        private void AutoUnlock_ShutdownPc()
+        {
+            if (!ViewModel.AutoUnlocker_ShutdownIsEnabled)
+                return;
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "shutdown.exe",
+                Arguments = "/s /f /t 0",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+        }
+
         private void StartTimer(int Time)
         {
             if (Time > 0)
@@ -92,7 +110,7 @@ namespace XAU.Views.Pages
                 {
                     AutoUnlock_TextStatut.Text = "No Remains";
                     AutoUnlock_TextStatut.Foreground = new SolidColorBrush(Colors.Orange);
-                    AutoUnlock_TextRemain.Text = $"Remains {ViewModel.ReaminingAchivement}";
+                    AutoUnlock_TextRemain.Text = $"Remains 0";
                     return;
                 }
 
@@ -104,7 +122,7 @@ namespace XAU.Views.Pages
                 AutoUnlock_ProgressBar.Maximum = ViewModel._achievementsViewModel.Achievements.Count;
                 AutoUnlock_ProgressBar.Value = (AutoUnlock_ProgressBar.Maximum - ViewModel.ReaminingAchivement);
 
-                AutoUnlock_NameGameSelect.Text = ViewModel.AutoUnlock_GameName;
+                AutoUnlockStartedGameName = ViewModel.AutoUnlockGameName;
                 // Définir l'intervalle du timer
                 AutoUnlock_Timer.Interval = TimeSpan.FromSeconds(TimerTickRate);
                 AutoUnlock_Timer.Start();
@@ -112,7 +130,7 @@ namespace XAU.Views.Pages
             }
             else
             {
-                AutoUnlock_TextStatut.Text = "ERROR 0 MIN";
+                AutoUnlock_TextStatut.Text = "ERROR START 0 MIN";
             }
         }
 
@@ -127,6 +145,8 @@ namespace XAU.Views.Pages
             ViewModel.AutoUnlocker_IsEnable = false;
             AutoUnlock_EnableCheckBox.IsChecked = false;
             TimeBuffSecond = 0;
+            TimeBuffSecondShutdown = 0;
+            ShutdownTimeStarted = false;
             AproxFinishTime = 0;
 
             ViewModel.AutoUnlock_FilteredAchievements.Clear();
@@ -149,6 +169,9 @@ namespace XAU.Views.Pages
                 case 2: // 20-40 minutes
                     randomSeconds = random.Next(20 * 60, 40 * 60);
                     break;
+                case 3: // 40min-1h30 
+                    randomSeconds = random.Next(40 * 60, 90 * 60);
+                    break;
                 default:
                     AutoUnlock_Timer.Stop(); // Stop the timer if the interval is invalid 
                     AutoUnlock_TextStatut.Text = "ERROR: Invalid interval";
@@ -159,72 +182,148 @@ namespace XAU.Views.Pages
             return (randomSeconds + intervalInMinutes * 60);
         }
 
+        private void Timer_Tick_Shutdown()
+        {
+            TimeBuffSecondShutdown = Math.Max(0, TimeBuffSecondShutdown - TimerTickRate);
+            AutoUnlock_TextStatut.Text = $"Shutdown in {TimeBuffSecondShutdown}";
+            AutoUnlock_TextStatut.Foreground = new SolidColorBrush(Colors.Orange);
+
+            if (TimeBuffSecondShutdown > 0)
+                return;
+
+            AutoUnlock_Timer.Stop();
+            ShutdownTimeStarted = false;
+
+            try
+            {
+                Debug.WriteLine("Shutdown Pc is initiated");
+                AutoUnlock_ShutdownPc();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Auto Unlocker shutdown failed: {ex}");
+                AutoUnlock_TextStatut.Text = "SHUTDOWN FAILED";
+                AutoUnlock_TextStatut.Foreground = new SolidColorBrush(Colors.Red);
+            }
+        }
+
         private async void Timer_Tick(object sender, EventArgs e)
         {
-             
-            //check if is game
-            if (AutoUnlock_NameGameSelect.Text != ViewModel.AutoUnlock_GameName || ViewModel.AutoUnlocker_IsEnable == false)
+            try
             {
-                Debug.WriteLine("Auto Unlocker Stoped");
+                await Timer_TickAsync();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Auto Unlocker failed: {ex}");
+                ShowAutoUnlockError("AUTO UNLOCK FAILED");
+            }
+        }
+
+        private async Task Timer_TickAsync()
+        {
+            if (ShutdownTimeStarted)
+            {
+                Timer_Tick_Shutdown();
+                return;
+            }
+
+            if (AutoUnlockStartedGameName != ViewModel.AutoUnlockGameName || !ViewModel.AutoUnlocker_IsEnable)
+            {
+                Debug.WriteLine("Auto Unlocker stopped");
                 ResetTimer();
                 return;
             }
 
             TimeBuffSecond -= TimerTickRate;
+            if (TimeBuffSecond > 0)
+            {
+                UpdateAutoUnlockCountdown();
+                return;
+            }
+
+            AutoUnlock_Timer.Stop();
+
+            bool achievementsUpdated = await ViewModel._achievementsViewModel.RefreshAchievementsForAutoUnlockerAsync();
+            if (!achievementsUpdated)
+            {
+                ShowAutoUnlockError("FAILED TO UPDATE ACHIEVEMENTS");
+                return;
+            }
+
+            ViewModel.FilterAutoUnlockAchievements(AutoUnlock_ComboBoxOrder.SelectedIndex);
+
+            bool unlocked = ViewModel.UpdateRemains() && await ViewModel.AutoUnlocker();
+            if (!unlocked)
+            {
+                ShowAutoUnlockError("UNLOCK FAILED");
+                return;
+            }
+
+            UpdateUIListAchivement();
+
+            if (ViewModel.ReaminingAchivement <= 0)
+            {
+                System.Media.SystemSounds.Exclamation.Play();
+                await Task.Delay(1000);
+                System.Media.SystemSounds.Exclamation.Play();
+                await Task.Delay(1000);
+                System.Media.SystemSounds.Exclamation.Play();
+
+                if (ViewModel.AutoUnlocker_ShutdownIsEnabled)
+                {
+                    TimeBuffSecondShutdown = 30;
+                    ShutdownTimeStarted = true;
+                    AutoUnlock_TextStatut.Text = $"Shutdown in {TimeBuffSecondShutdown}";
+                    AutoUnlock_Timer.Start();
+                    return;
+                }
+
+                ResetTimer();
+                AutoUnlock_TextStatut.Text = "COMPLETED";
+                AutoUnlock_TextStatut.Foreground = new SolidColorBrush(Colors.Green);
+                ViewModel.AutoUnlocker_IsInfoGet = false;
+                return;
+            }
+
+            AutoUnlock_ProgressBar.Value = AutoUnlock_ProgressBar.Maximum - ViewModel.ReaminingAchivement;
+            TimeBuffSecond = UpdateTimeIntervalInSeconds(AutoUnlock_ComboBoxTime.SelectedIndex);
 
             if (TimeBuffSecond <= 0)
             {
-                // Prevent multiple simultaneous executions
-                AutoUnlock_Timer.Stop();
-
-                bool result = await ViewModel.AutoUnlocker();
-
-                if (!result)
-                {
-                    AutoUnlock_TextStatut.Text = "UNLOCK FAILED";
-                    AutoUnlock_TextStatut.Foreground = new SolidColorBrush(Colors.Red);
-
-                    return;
-                }
-
-                UpdateUIListAchivement();
-
-                if (ViewModel.ReaminingAchivement <= 0)
-                {
-                    System.Media.SystemSounds.Exclamation.Play();
-                    await Task.Delay(1000);
-                    System.Media.SystemSounds.Exclamation.Play();
-                    await Task.Delay(1000);
-                    System.Media.SystemSounds.Exclamation.Play();
-
-                    ResetTimer();
-                    ViewModel.AutoUnlocker_IsInfoGet = false;
-
-                    AutoUnlock_TextStatut.Text = "COMPLETED";
-                    AutoUnlock_TextStatut.Foreground = new SolidColorBrush(Colors.Green);
-                    return;
-                }
-
-                AutoUnlock_ProgressBar.Value = AutoUnlock_ProgressBar.Maximum - ViewModel.ReaminingAchivement;
-
-                TimeBuffSecond = UpdateTimeIntervalInSeconds(AutoUnlock_ComboBoxTime.SelectedIndex);
-
-                AproxFinishTime = TimeBuffSecond / 60;
-
-                AutoUnlock_Timer.Start();
-
+                ShowAutoUnlockError("ERROR: Invalid interval");
                 return;
             }
-            else
-            {
-                // Calculer minute and secondes remain
-                int minutes = TimeBuffSecond / 60;
-                int seconds = TimeBuffSecond % 60;
 
-                AutoUnlock_TextStatut.Text = $"Next in {minutes:D2}:{seconds:D2}";
-                AutoUnlock_TextRemain.Text = $"Remains {ViewModel.ReaminingAchivement}" + $" / ~{ViewModel.ReaminingAchivement * AproxFinishTime} Minutes to finish";
-            }
+            AproxFinishTime = TimeBuffSecond / 60;
+            AutoUnlock_Timer.Start();
 
+            UpdateAutoUnlockCountdown();
+        }
+
+        private void UpdateAutoUnlockCountdown()
+        {
+            TimeSpan nextUnlock = TimeSpan.FromSeconds(TimeBuffSecond);
+            AutoUnlock_TextStatut.Text = nextUnlock.TotalHours >= 1
+                ? $"Next in {(int)nextUnlock.TotalHours:D2}:{nextUnlock.Minutes:D2}:{nextUnlock.Seconds:D2}"
+                : $"Next in {nextUnlock.Minutes:D2}:{nextUnlock.Seconds:D2}";
+
+            TimeSpan approximate = TimeSpan.FromSeconds((long)ViewModel.ReaminingAchivement * AproxFinishTime * 60);
+            AutoUnlock_TextRemain.Text = approximate.TotalHours >= 1
+                ? $"Remains {ViewModel.ReaminingAchivement} / ~{(int)approximate.TotalHours:D2} h {approximate.Minutes:D2} to finish"
+                : $"Remains {ViewModel.ReaminingAchivement} / ~{approximate.Minutes:D2}Min to finish";
+        }
+
+        private void ShowAutoUnlockError(string message)
+        {
+            AutoUnlock_Timer.Stop();
+            ShutdownTimeStarted = false;
+            TimeBuffSecond = 0;
+            TimeBuffSecondShutdown = 0;
+            ViewModel.AutoUnlocker_IsEnable = false;
+            AutoUnlock_EnableCheckBox.IsChecked = false;
+            AutoUnlock_TextStatut.Text = message;
+            AutoUnlock_TextStatut.Foreground = new SolidColorBrush(Colors.Red);
         }
 
         private void AutoUnlock_EnableCheckBox_Checked(object sender, RoutedEventArgs e)
@@ -276,6 +375,28 @@ namespace XAU.Views.Pages
         private void AutoUnlock_ListAchivement_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             AutoUnlock_ListAchivement.SelectedIndex = -1;
+        }
+
+        private void AutoUnlock_EnableShutdown_Checked(object sender, RoutedEventArgs e)
+        {
+            if(AutoUnlock_EnableShutdown.IsChecked == true)
+            {
+                var result = System.Windows.MessageBox.Show("Enabling this option will automatically shut down your computer when the auto unlocker finishes. Are you sure you want to enable this option?", "Confirm Shutdown", System.Windows.MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+                if (result == System.Windows.MessageBoxResult.Yes)
+                {
+                    ViewModel.AutoUnlocker_ShutdownIsEnabled = true;
+                }
+                else
+                {
+                    AutoUnlock_EnableShutdown.IsChecked = false;
+                    ViewModel.AutoUnlocker_ShutdownIsEnabled = false;
+                }
+            }
+            else
+            {
+                ViewModel.AutoUnlocker_ShutdownIsEnabled = false;
+            }
         }
 
         #endregion

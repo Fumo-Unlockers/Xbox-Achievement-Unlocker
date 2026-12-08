@@ -1,4 +1,5 @@
 using Newtonsoft.Json.Linq;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -72,7 +73,7 @@ namespace XAU.ViewModels.Pages
                                             int max = ReplacementData.Max;
                                             Random random = new Random();
                                             int randomint = random.Next(min, max);
-                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomint.ToString());
+                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomint.ToString(CultureInfo.InvariantCulture));
                                             break;
                                         }
                                     case "RangeFloat":
@@ -81,13 +82,13 @@ namespace XAU.ViewModels.Pages
                                             float max = ReplacementData.Max;
                                             Random random = new Random();
                                             float randomfloat = (float)random.NextDouble() * (max - min) + min;
-                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomfloat.ToString());
+                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomfloat.ToString(CultureInfo.InvariantCulture));
                                             break;
                                         }
                                     case "StupidFuckingLDAPTimestamp":
                                         {
                                             long ldapTimestamp = DateTime.Now.ToFileTime();
-                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), ldapTimestamp.ToString());
+                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), ldapTimestamp.ToString(CultureInfo.InvariantCulture));
                                             break;
                                         }
                                     default:
@@ -101,8 +102,8 @@ namespace XAU.ViewModels.Pages
 
                             }
                         }
-                        requestbody = requestbody.Replace("REPLACETIME", timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ"));
-                        requestbody = requestbody.Replace("REPLACESEQ", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
+                        requestbody = requestbody.Replace("REPLACETIME", timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture));
+                        requestbody = requestbody.Replace("REPLACESEQ", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
                         requestbody = requestbody.Replace("REPLACEXUID", HomeViewModel.XUIDOnly);
                         requestbody = JObject.Parse(requestbody).ToString(Formatting.None);
                         var bodyconverted = new StringContent(requestbody, Encoding.UTF8, "application/x-json-stream");
