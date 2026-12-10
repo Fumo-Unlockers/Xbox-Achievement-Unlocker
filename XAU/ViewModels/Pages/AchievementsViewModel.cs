@@ -642,6 +642,15 @@ namespace XAU.ViewModels.Pages
                 IsUnlockAllEnabled = false;
         }
 
+        /// <summary>
+        /// Unlocks the achievement at the specified index and updates its state after the asynchronous operation completes.
+        /// Returning a <see cref="Task"/> lets callers await completion instead of starting the unlock as fire-and-forget work.
+        /// For event request data, <see cref="CultureInfo.InvariantCulture"/> keeps floating-point values in the expected decimal format
+        /// and the timestamp in a consistent format, regardless of the user's locale. It may appear to work without it on some locales,
+        /// but a locale-specific decimal separator or date format can make the server parse the value incorrectly.
+        /// </summary>
+        /// <param name="AchievementIndex">Index of the achievement in <see cref="DGAchievements"/>.</param>
+        /// <returns>A task that completes when the unlock attempt and its state updates finish.</returns>
         public async Task UnlockAchievement(int AchievementIndex)
         {
             if (!IsEventBased)
@@ -718,7 +727,7 @@ namespace XAU.ViewModels.Pages
                                 int max = ReplacementData.Max;
                                 Random random = new Random();
                                 int randomint = random.Next(min, max);
-                                requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomint.ToString(CultureInfo.InvariantCulture));
+                                requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomint.ToString());
                                 break;
                             }
                         case "RangeFloat":
@@ -733,7 +742,7 @@ namespace XAU.ViewModels.Pages
                         case "StupidFuckingLDAPTimestamp":
                             {
                                 long ldapTimestamp = DateTime.Now.ToFileTime();
-                                requestbody = requestbody.Replace(ReplacementData.Target.ToString(), ldapTimestamp.ToString(CultureInfo.InvariantCulture));
+                                requestbody = requestbody.Replace(ReplacementData.Target.ToString(), ldapTimestamp.ToString());
                                 break;
                             }
                         default:
@@ -746,7 +755,7 @@ namespace XAU.ViewModels.Pages
                     }
                 }
                 requestbody = requestbody.Replace("REPLACETIME", timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture));
-                requestbody = requestbody.Replace("REPLACESEQ", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+                requestbody = requestbody.Replace("REPLACESEQ", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
                 requestbody = requestbody.Replace("REPLACEXUID", HomeViewModel.XUIDOnly);
                 try
                 {

@@ -73,7 +73,7 @@ namespace XAU.ViewModels.Pages
                                             int max = ReplacementData.Max;
                                             Random random = new Random();
                                             int randomint = random.Next(min, max);
-                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomint.ToString(CultureInfo.InvariantCulture));
+                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomint.ToString());
                                             break;
                                         }
                                     case "RangeFloat":
@@ -88,7 +88,7 @@ namespace XAU.ViewModels.Pages
                                     case "StupidFuckingLDAPTimestamp":
                                         {
                                             long ldapTimestamp = DateTime.Now.ToFileTime();
-                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), ldapTimestamp.ToString(CultureInfo.InvariantCulture));
+                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), ldapTimestamp.ToString());
                                             break;
                                         }
                                     default:
@@ -103,7 +103,7 @@ namespace XAU.ViewModels.Pages
                             }
                         }
                         requestbody = requestbody.Replace("REPLACETIME", timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture));
-                        requestbody = requestbody.Replace("REPLACESEQ", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+                        requestbody = requestbody.Replace("REPLACESEQ", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
                         requestbody = requestbody.Replace("REPLACEXUID", HomeViewModel.XUIDOnly);
                         requestbody = JObject.Parse(requestbody).ToString(Formatting.None);
                         var bodyconverted = new StringContent(requestbody, Encoding.UTF8, "application/x-json-stream");

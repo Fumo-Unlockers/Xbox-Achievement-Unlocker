@@ -77,6 +77,9 @@ namespace XAU.Views.Pages
         private int AproxFinishTime = 0;
         private string AutoUnlockStartedGameName = string.Empty;
 
+        /// <summary>
+        /// Refreshes the list shown in the Auto Unlocker with the current achievement queue.
+        /// </summary>
         private void UpdateUIListAchivement()
         {
             AutoUnlock_ListAchivement.Items.Clear();
@@ -88,6 +91,9 @@ namespace XAU.Views.Pages
             }
         }
 
+        /// <summary>
+        /// Shuts down the computer immediately if the Auto Unlocker shutdown option is enabled.
+        /// </summary>
         private void AutoUnlock_ShutdownPc()
         {
             if (!ViewModel.AutoUnlocker_ShutdownIsEnabled)
@@ -102,6 +108,10 @@ namespace XAU.Views.Pages
             });
         }
 
+        /// <summary>
+        /// Starts the Auto Unlocker timer when the supplied interval is positive and achievements remain.
+        /// </summary>
+        /// <param name="Time">Initial timer interval in seconds.</param>
         private void StartTimer(int Time)
         {
             if (Time > 0)
@@ -134,6 +144,9 @@ namespace XAU.Views.Pages
             }
         }
 
+        /// <summary>
+        /// Stops the timer and resets the Auto Unlocker state, countdowns, and queued achievements.
+        /// </summary>
         private void ResetTimer()
         {
             if (AutoUnlock_Timer.IsEnabled)
@@ -152,6 +165,11 @@ namespace XAU.Views.Pages
             ViewModel.AutoUnlock_FilteredAchievements.Clear();
         }
 
+        /// <summary>
+        /// Chooses a random delay from the interval range selected in the time dropdown.
+        /// </summary>
+        /// <param name="selectedIndex">Selected time-range index.</param>
+        /// <returns>The delay in seconds, or 0 if the selected index is invalid.</returns>
         private int UpdateTimeIntervalInSeconds(int selectedIndex)
         {
             int intervalInMinutes = 0;
@@ -182,6 +200,9 @@ namespace XAU.Views.Pages
             return (randomSeconds + intervalInMinutes * 60);
         }
 
+        /// <summary>
+        /// Updates the shutdown countdown and starts the shutdown when it reaches zero.
+        /// </summary>
         private void Timer_Tick_Shutdown()
         {
             TimeBuffSecondShutdown = Math.Max(0, TimeBuffSecondShutdown - TimerTickRate);
@@ -207,6 +228,9 @@ namespace XAU.Views.Pages
             }
         }
 
+        /// <summary>
+        /// Handles a timer tick, runs the Auto Unlocker step, and displays an error if it fails.
+        /// </summary>
         private async void Timer_Tick(object sender, EventArgs e)
         {
             try
@@ -220,6 +244,10 @@ namespace XAU.Views.Pages
             }
         }
 
+        /// <summary>
+        /// Processes one Auto Unlocker timer step: checks the game state, refreshes achievements, and attempts an unlock when due.
+        /// </summary>
+        /// <returns>A task representing the asynchronous timer step; it does not produce a value.</returns>
         private async Task Timer_TickAsync()
         {
             if (ShutdownTimeStarted)
@@ -301,6 +329,9 @@ namespace XAU.Views.Pages
             UpdateAutoUnlockCountdown();
         }
 
+        /// <summary>
+        /// Updates the interface with the time until the next unlock and an estimate of the time remaining.
+        /// </summary>
         private void UpdateAutoUnlockCountdown()
         {
             TimeSpan nextUnlock = TimeSpan.FromSeconds(TimeBuffSecond);
@@ -314,6 +345,10 @@ namespace XAU.Views.Pages
                 : $"Remains {ViewModel.ReaminingAchivement} / ~{approximate.Minutes:D2}Min to finish";
         }
 
+        /// <summary>
+        /// Stops the Auto Unlocker and displays the supplied error status.
+        /// </summary>
+        /// <param name="message">Status text to show in the interface.</param>
         private void ShowAutoUnlockError(string message)
         {
             AutoUnlock_Timer.Stop();
@@ -326,6 +361,9 @@ namespace XAU.Views.Pages
             AutoUnlock_TextStatut.Foreground = new SolidColorBrush(Colors.Red);
         }
 
+        /// <summary>
+        /// Starts the Auto Unlocker after confirming a game is selected, or resets it when disabled.
+        /// </summary>
         private void AutoUnlock_EnableCheckBox_Checked(object sender, RoutedEventArgs e)
         {
             if (AutoUnlock_EnableCheckBox.IsChecked == true)
@@ -334,7 +372,7 @@ namespace XAU.Views.Pages
                 //check if game is selected
                 if(!ViewModel.AutoUnlocker_IsInfoGet)
                 {
-                    System.Windows.Forms.MessageBox.Show("Please select a game by pressing the \"Auto Unlock\" button on the achievements page.", "Game Not Selected", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
+                    System.Windows.Forms.MessageBox.Show("Select a game on the games page.", "Game Not Selected", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
                     AutoUnlock_EnableCheckBox.IsChecked = false;
                     return;
                 }
@@ -352,6 +390,9 @@ namespace XAU.Views.Pages
                 ResetTimer();
         }
 
+        /// <summary>
+        /// Rebuilds and displays the achievement queue when its sort order changes on the Auto Unlocker tab.
+        /// </summary>
         private void AutoUnlock_ComboBoxOrder_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (MiscTabControl.SelectedIndex != 4)
@@ -362,6 +403,9 @@ namespace XAU.Views.Pages
             UpdateUIListAchivement();
         }
 
+        /// <summary>
+        /// Updates the next-unlock interval when the selected time range changes on the Auto Unlocker tab.
+        /// </summary>
         private void AutoUnlock_ComboBoxTime_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (MiscTabControl.SelectedIndex != 4)
@@ -372,11 +416,17 @@ namespace XAU.Views.Pages
 
         }
 
+        /// <summary>
+        /// Clears the selected item so the achievement queue is display-only.
+        /// </summary>
         private void AutoUnlock_ListAchivement_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             AutoUnlock_ListAchivement.SelectedIndex = -1;
         }
 
+        /// <summary>
+        /// Confirms or disables the option to shut down the computer after Auto Unlocker completes.
+        /// </summary>
         private void AutoUnlock_EnableShutdown_Checked(object sender, RoutedEventArgs e)
         {
             if(AutoUnlock_EnableShutdown.IsChecked == true)

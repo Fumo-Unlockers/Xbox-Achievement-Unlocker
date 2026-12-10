@@ -558,6 +558,24 @@ namespace XAU.ViewModels.Pages
             }
         }
 
+        public bool SpooferIsRunning()
+        {
+            if (HomeViewModel.SpoofingStatus == 1)
+            {
+                return CurrentlySpoofing
+                    && _spoofCts is { IsCancellationRequested: false }
+                    && !SpoofingText.StartsWith("Spoofing paused:", StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (HomeViewModel.SpoofingStatus == 2)
+            {
+                return HomeViewModel.AutoSpoofedTitleID != "0"
+                    && !_achievementsViewModel.GameInfo.StartsWith("Auto Spoofing paused:", StringComparison.OrdinalIgnoreCase);
+            }
+
+            return false;
+        }
+
         #endregion
 
         #region GameSearch
@@ -810,6 +828,11 @@ namespace XAU.ViewModels.Pages
         [ObservableProperty] private string _autoUnlockGameName = "";
         public ObservableCollection<AchievementsViewModel.DGAchievement>AutoUnlock_FilteredAchievements{ get; } = new ObservableCollection<AchievementsViewModel.DGAchievement>();
 
+        /// <summary>
+        /// Rebuilds the Auto Unlock queue with unfinished, unlockable achievements, ordered by rarity.
+        /// A <paramref name="TypeOrder"/> of 1 sorts from lowest to highest rarity; other values sort from highest to lowest.
+        /// A value of -1 clears the queue without adding achievements.
+        /// </summary>
         public void FilterAutoUnlockAchievements(int TypeOrder)
         {
             AutoUnlock_FilteredAchievements.Clear();
@@ -834,6 +857,9 @@ namespace XAU.ViewModels.Pages
             UpdateRemains();
         }
 
+        /// <summary>
+        /// Initializes the Auto Unlock queue, removes achievements that are no longer eligible, and refreshes the remaining count.
+        /// </summary>
         public void IniListAchievements(int TypeOrder)
         {
             FilterAutoUnlockAchievements(TypeOrder);
@@ -854,6 +880,10 @@ namespace XAU.ViewModels.Pages
             Debug.WriteLine($"AutoUnlock Queue: {AutoUnlock_FilteredAchievements.Count}");
         }
 
+        /// <summary>
+        /// Updates the count of unfinished, unlockable achievements.
+        /// </summary>
+        /// <returns><see langword="true"/> if at least one eligible achievement remains; otherwise, <see langword="false"/>.</returns>
         public bool UpdateRemains()
         {
             ReaminingAchivement = _achievementsViewModel.DGAchievements.Count(a => a.ProgressState != StringConstants.Achieved && a.IsUnlockable);
@@ -861,12 +891,19 @@ namespace XAU.ViewModels.Pages
             return ReaminingAchivement > 0;
         }
 
+        /// <summary>
+        /// Copies the currently selected game's name to the Auto Unlocker and marks its game information as loaded.
+        /// </summary>
         public void UpdateInfoAutoUnlocker()
         {
             AutoUnlockGameName = _achievementsViewModel.GameName;
             AutoUnlocker_IsInfoGet = true;
         }
         
+        /// <summary>
+        /// Checks that the selected game is running, either through a manual or automatic spoof, or Xbox presence.
+        /// </summary>
+        /// <returns><see langword="true"/> if the selected game is confirmed to be running; otherwise, <see langword="false"/>.</returns>
         public async Task<bool> CheckSameGameAutoUnlockerAsync()
         {
             string targetTitleId = _achievementsViewModel.TitleIDOverride;
@@ -888,7 +925,7 @@ namespace XAU.ViewModels.Pages
                 HomeViewModel.AutoSpoofedTitleID == targetTitleId;
 
             if (isManuallySpoofed || isAutoSpoofed)
-                return true;
+                return SpooferIsRunning();
 
             // 3. Check Xbox Presence (Currently Playing)
             var homeViewModel = HomeViewModel.Instance;
@@ -902,12 +939,15 @@ namespace XAU.ViewModels.Pages
                     return true;
             }
 
-            //AutoUnlock_GameName = "Game Not Running / Not Spoofed";
             System.Windows.Forms.MessageBox.Show("The game is not currently running or spoofed. Please start the game or spoof it before using the Auto Unlocker.", "Game Not Running", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
 
             return false;
         }
 
+        /// <summary>
+        /// Attempts to unlock the first eligible achievement in the Auto Unlock queue.
+        /// </summary>
+        /// <returns><see langword="true"/> if the achievement was unlocked; otherwise, <see langword="false"/>.</returns>
         public async Task<bool> AutoUnlocker()
         {
             if (!IsInitialized)
@@ -956,6 +996,7 @@ namespace XAU.ViewModels.Pages
             Debug.WriteLine("Unlock failed: " + AchievementSelected.Name);
             return false;
         }
+
         #endregion
     }
 }
