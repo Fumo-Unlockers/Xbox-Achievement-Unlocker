@@ -1,4 +1,5 @@
 using Newtonsoft.Json.Linq;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -81,7 +82,7 @@ namespace XAU.ViewModels.Pages
                                             float max = ReplacementData.Max;
                                             Random random = new Random();
                                             float randomfloat = (float)random.NextDouble() * (max - min) + min;
-                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomfloat.ToString());
+                                            requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomfloat.ToString(CultureInfo.InvariantCulture));
                                             break;
                                         }
                                     case "StupidFuckingLDAPTimestamp":
@@ -101,7 +102,7 @@ namespace XAU.ViewModels.Pages
 
                             }
                         }
-                        requestbody = requestbody.Replace("REPLACETIME", timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ"));
+                        requestbody = requestbody.Replace("REPLACETIME", timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture));
                         requestbody = requestbody.Replace("REPLACESEQ", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
                         requestbody = requestbody.Replace("REPLACEXUID", HomeViewModel.XUIDOnly);
                         requestbody = JObject.Parse(requestbody).ToString(Formatting.None);
