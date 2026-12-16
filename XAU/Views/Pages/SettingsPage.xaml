@@ -143,7 +143,7 @@
                     <ui:TextBlock
                         Grid.Row="1"
                         Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Use email and password instead of a memory scan for Xauth and Events tokens."
+                        Text="Use email and password sign-in for Xauth and Events tokens."
                         TextWrapping="WrapWithOverflow" />
                 </Grid>
             </ui:CardControl.Header>
@@ -232,27 +232,6 @@
                 </Grid>
             </ui:CardControl.Header>
             <ui:ToggleSwitch Command="{Binding ViewModel.SaveSettingsCommand}" IsChecked="{Binding ViewModel.EnableDiagnosticsLog, Mode=TwoWay}" />
-        </ui:CardControl>
-        <ui:CardControl Margin="4,2">
-            <ui:CardControl.Header>
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <ui:TextBlock
-                        Grid.Row="0"
-                        FontTypography="Body"
-                        Text="Token Scan Read Length"
-                        TextWrapping="WrapWithOverflow" />
-                    <ui:TextBlock
-                        Grid.Row="1"
-                        Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Bytes read at each memory hit while locating the sign-in token (4096-262144). Higher is free; a value too low can truncate a valid token into a rejected (400) one."
-                        TextWrapping="WrapWithOverflow" />
-                </Grid>
-            </ui:CardControl.Header>
-            <ui:TextBox x:Name="ScanReadLengthBox" TextChanged="ScanReadLengthBox_OnTextChanged" MaxLines="1" VerticalAlignment="Center" />
         </ui:CardControl>
         <ui:CardControl Margin="4,2">
             <ui:CardControl.Header>

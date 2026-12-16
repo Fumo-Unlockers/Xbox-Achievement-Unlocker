@@ -8,19 +8,18 @@ using XAU.Services.Spoofer;
 namespace XauSpoofCli
 {
     /// <summary>
-    /// Headless spoofer CLI. Shares PresenceSpoofClient/XauTokenScanner with the GUI app.
+    /// Headless spoofer CLI. Shares PresenceSpoofClient with the GUI app.
     ///
-    ///   scan                         attach to the Xbox app and print token candidates (freq, length)
     ///   probe [--title ID]           run one full presence/heartbeat chain, print status+body per URI
-    ///                                [--token X | env XAU_XAUTH]  token; default: scan the Xbox app
+    ///                                [--token X | env XAU_XAUTH]  required: the XBL3.0 token to use
     ///                                [--xuid N]                   default: resolve from profile API
     ///   run   --title ID             headless spoof: chain every 300s until Ctrl+C, then DELETE stop
     ///                                [--interval S] heartbeat interval (default 300)
     ///
     /// Examples:
-    ///   XauSpoofCli probe
-    ///   XauSpoofCli probe --title 1285166951
-    ///   XauSpoofCli run --title 1285166951 --interval 300
+    ///   XauSpoofCli probe --token "XBL3.0 x=..."
+    ///   XauSpoofCli probe --title 1285166951 --token "XBL3.0 x=..."
+    ///   XauSpoofCli run --title 1285166951 --interval 300 --token "XBL3.0 x=..."
     /// </summary>
     internal static class Program
     {
@@ -44,7 +43,6 @@ namespace XauSpoofCli
             {
                 switch (cmd)
                 {
-                    case "scan": return await CmdScan();
                     case "probe": return await CmdProbe(tokenArg, xuidArg, title, cts.Token);
                     case "run": return await CmdRun(tokenArg, xuidArg, title, cts.Token);
                     case "stop": return await CmdStop(tokenArg, xuidArg, cts.Token);
@@ -58,29 +56,6 @@ namespace XauSpoofCli
                 Console.WriteLine("[cancelled]");
                 return 130;
             }
-        }
-
-        private static async Task<int> CmdScan()
-        {
-            foreach (var proc in new[] { "XboxPcAppFT", "XboxPcApp" })
-            {
-                var scanner = new XauTokenScanner(proc);
-                if (!scanner.Attach())
-                {
-                    Console.WriteLine($"{proc}: not running");
-                    continue;
-                }
-                Console.WriteLine($"attached: {scanner.AttachedProcess}");
-                var candidates = await scanner.ScanAsync(keepRaw: true);
-                if (candidates.Count == 0)
-                {
-                    Console.WriteLine("  no XBL3.0 x= candidates");
-                    continue;
-                }
-                foreach (var (token, freq, plausible) in candidates.Take(10))
-                    Console.WriteLine($"  freq={freq} len={token.Length} plausible={plausible} token={Trunc(token, 260)}");
-            }
-            return 0;
         }
 
         private static async Task<int> CmdProbe(string? tokenArg, string? xuidArg, string title, CancellationToken ct)
@@ -149,58 +124,8 @@ namespace XauSpoofCli
             string? xuid = xuidArg;
             if (string.IsNullOrEmpty(token))
             {
-                Console.WriteLine("no --token / XAU_XAUTH given; scanning the Xbox app memory...");
-                var candidates = new List<(string token, int frequency, bool plausible)>();
-                XauTokenScanner? scanner = null;
-                foreach (var proc in new[] { "XboxPcAppFT", "XboxPcApp" })
-                {
-                    var s = new XauTokenScanner(proc);
-                    if (!s.Attach())
-                        continue;
-                    scanner = s;
-                    Console.WriteLine($"attached: {s.AttachedProcess}");
-                    candidates.AddRange(await s.ScanAsync(keepRaw: true));
-                }
-                if (scanner == null)
-                {
-                    Console.WriteLine("ERROR: could not attach to XboxPcApp / XboxPcAppFT");
-                    return (client, null, null);
-                }
-                candidates = candidates.OrderByDescending(c => (c.plausible, c.frequency)).ToList();
-                if (candidates.Count == 0)
-                {
-                    Console.WriteLine("ERROR: no XBL3.0 x= candidates in Xbox app memory");
-                    return (client, null, null);
-                }
-                Console.WriteLine($"candidates: {string.Join(", ", candidates.Select(c => $"len={c.token.Length} freq={c.frequency} pl={c.plausible}"))}");
-                // Reads can be truncated or carry trailing memory garbage; sanitize each raw
-                // candidate and validate against the profile API, keeping the first that
-                // authenticates (same referee the GUI uses via TestXAUTH).
-                xuid = xuidArg;
-                if (string.IsNullOrWhiteSpace(xuid))
-                {
-                    foreach (var c in candidates)
-                    {
-                        var sanitized = PresenceSpoofClient.SanitizeXauth(c.token);
-                        if (sanitized != c.token)
-                            Console.WriteLine($"  (sanitized len {c.token.Length} -> {sanitized.Length})");
-                        Console.WriteLine($"resolving xuid with candidate len={sanitized.Length}...");
-                        xuid = await client.ResolveXuidAsync(sanitized, ct);
-                        if (!string.IsNullOrWhiteSpace(xuid))
-                        {
-                            token = sanitized;
-                            Console.WriteLine($"xuid={xuid} (candidate len={sanitized.Length} authenticated)");
-                            break;
-                        }
-                        Console.WriteLine("  rejected by profile API");
-                    }
-                }
-                if (string.IsNullOrWhiteSpace(xuid))
-                {
-                    Console.WriteLine("ERROR: no candidate authenticated against the profile API");
-                    return (client, null, null);
-                }
-                return (client, token, xuid);
+                Console.WriteLine("ERROR: no --token / XAU_XAUTH given. Tokens are never read from the Xbox app's memory; pass one explicitly.");
+                return (client, null, null);
             }
 
             if (string.IsNullOrWhiteSpace(xuid))
@@ -225,7 +150,7 @@ namespace XauSpoofCli
 
         private static void PrintUsage()
         {
-            Console.WriteLine("usage: XauSpoofCli scan | probe [--title ID] [--token T | env XAU_XAUTH] [--xuid N] | run --title ID [--interval S]");
+            Console.WriteLine("usage: XauSpoofCli probe [--title ID] --token T | env XAU_XAUTH [--xuid N] | run --title ID --token T [--interval S]");
         }
 
         private static string Trunc(string s, int n) => s.Length <= n ? s : s.Substring(0, n) + "...";

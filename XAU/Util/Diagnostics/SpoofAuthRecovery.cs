@@ -2,8 +2,8 @@ namespace XAU.Util.Diagnostics;
 
 /// <summary>
 /// Waits for a new authenticated Xbox token before a spoof retries a rejected heartbeat.
-/// OAuth recovery is awaitable; memory-scan recovery starts asynchronously and can return
-/// false before the scan adopts and validates its replacement token.
+/// Recovery runs through the OAuth/SISU path; if silent refresh fails, it returns false and
+/// the caller waits for an interactive re-login instead.
 /// </summary>
 internal static class SpoofAuthRecovery
 {
