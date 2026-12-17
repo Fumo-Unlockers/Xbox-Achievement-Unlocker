@@ -102,7 +102,7 @@
             <Label 
                 Grid.Row="0" 
                 Grid.Column="3"
-                Margin="10,0,10,0"
+                Margin="-226,0,10,0"
                 Content="{Binding ViewModel.GameInfo}"
                 VerticalAlignment="Center"
                 HorizontalAlignment="Center"/>
@@ -147,7 +147,7 @@
                 HorizontalAlignment="Stretch" Click="AutoUnlockBtn_Click"
                 
             />
-            <p:Border BorderBrush="Black" BorderThickness="1" p:Grid.Column="3" p:Grid.Row="1"/>
+            <p:Border BorderThickness="1" p:Grid.Column="2" p:Grid.Row="1" p:Grid.ColumnSpan="2" Margin="65,0,0,0" HorizontalAlignment="Left" Width="196"/>
         </Grid>
         <DataGrid Grid.Row="1"  
                   VerticalScrollBarVisibility="Visible" 

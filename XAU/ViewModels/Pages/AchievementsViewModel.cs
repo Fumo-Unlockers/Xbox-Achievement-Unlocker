@@ -127,7 +127,10 @@ namespace XAU.ViewModels.Pages
             }
 
             if (IsInitialized && NewGame)
+            {
+                MiscViewModel.AutoUnlock_NeedUIUpdate = true;
                 await RefreshAchievements();
+            }
             if (TitleID != "0")
             {
                 TitleIDOverride = TitleID;
@@ -162,6 +165,7 @@ namespace XAU.ViewModels.Pages
             finally
             {
                 TitleIDEnabled = true;
+                MiscViewModel.AutoUnlock_NeedUIUpdate = true;
             }
         }
 
@@ -638,7 +642,16 @@ namespace XAU.ViewModels.Pages
                 IsUnlockAllEnabled = false;
         }
 
-        public async void UnlockAchievement(int AchievementIndex)
+        /// <summary>
+        /// Unlocks the achievement at the specified index and updates its state after the asynchronous operation completes.
+        /// Returning a <see cref="Task"/> lets callers await completion instead of starting the unlock as fire-and-forget work.
+        /// For event request data, <see cref="CultureInfo.InvariantCulture"/> keeps floating-point values in the expected decimal format
+        /// and the timestamp in a consistent format, regardless of the user's locale. It may appear to work without it on some locales,
+        /// but a locale-specific decimal separator or date format can make the server parse the value incorrectly.
+        /// </summary>
+        /// <param name="AchievementIndex">Index of the achievement in <see cref="DGAchievements"/>.</param>
+        /// <returns>A task that completes when the unlock attempt and its state updates finish.</returns>
+        public async Task UnlockAchievement(int AchievementIndex)
         {
             if (!IsEventBased)
             {
@@ -723,7 +736,7 @@ namespace XAU.ViewModels.Pages
                                 float max = ReplacementData.Max;
                                 Random random = new Random();
                                 float randomfloat = (float)random.NextDouble() * (max - min) + min;
-                                requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomfloat.ToString());
+                                requestbody = requestbody.Replace(ReplacementData.Target.ToString(), randomfloat.ToString(CultureInfo.InvariantCulture));
                                 break;
                             }
                         case "StupidFuckingLDAPTimestamp":
@@ -741,10 +754,20 @@ namespace XAU.ViewModels.Pages
 
                     }
                 }
-                requestbody = requestbody.Replace("REPLACETIME", timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ"));
+                requestbody = requestbody.Replace("REPLACETIME", timestamp.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture));
                 requestbody = requestbody.Replace("REPLACESEQ", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
                 requestbody = requestbody.Replace("REPLACEXUID", HomeViewModel.XUIDOnly);
-                requestbody = JObject.Parse(requestbody).ToString(Formatting.None);
+                try
+                {
+                    requestbody = JObject.Parse(requestbody).ToString(Formatting.None);
+                }
+                catch (JsonReaderException ex)
+                {
+                    _snackbarService.Show("Error: Invalid Event Data", ex.Message, ControlAppearance.Danger,
+                        new SymbolIcon(SymbolRegular.ErrorCircle24), _snackbarDuration);
+                    return;
+                }
+
                 var bodyconverted = new StringContent(requestbody, Encoding.UTF8, "application/x-json-stream");
                 try
                 {
@@ -811,6 +834,12 @@ namespace XAU.ViewModels.Pages
             NewGame = false;
             if (HomeViewModel.Settings.AutoSpooferEnabled)
                 SpoofGame();
+        }
+
+        public async Task<bool> RefreshAchievementsForAutoUnlockerAsync()
+        {
+            await LoadAchievements();
+            return DGAchievements.Count > 0;
         }
 
         [RelayCommand]
