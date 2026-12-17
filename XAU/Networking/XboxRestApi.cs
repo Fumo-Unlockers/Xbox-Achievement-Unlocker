@@ -382,7 +382,101 @@ public class XboxRestAPI
         }
 
         spoofedTitleId = spoofedTitleId.Trim();
-        await RunSpoofChainAsync(SpooferAuth, xuid, spoofedTitleId, cancellationToken);
+        try
+        {
+            await RunSpoofChainAsync(SpooferAuth, xuid, spoofedTitleId, cancellationToken);
+            return;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
+        {
+            DiagLog.Write("[SPOOF] presence rejected the OAuth token (403); trying ETW-captured Xbox app token");
+        }
+
+        // Presence/heartbeat requires the title/device claim set only the store app's
+        // own token carries. Capture-shaped fallback: trace the Xbox app's own HTTPS
+        // traffic via ETW (no ReadProcessMemory) and referee the captured tokens.
+        string? appToken = await TryGetEtwSpoofTokenAsync(xuid, spoofedTitleId, cancellationToken);
+        if (appToken == null)
+        {
+            // Clean failure state (option 3): say exactly what is missing instead of retrying.
+            DiagLog.Write("[SPOOF] ETW capture produced no usable Xbox app token; spoofer requires the Xbox app running and signed in");
+            throw new HttpRequestException(
+                "Presence spoofing requires the Xbox app (running and signed in); no app token was found via ETW capture.",
+                null, HttpStatusCode.Forbidden);
+        }
+
+        await RunSpoofChainAsync(appToken, xuid, spoofedTitleId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs an ETW capture over the Xbox app's network traffic, then referees each
+    /// captured token candidate against the profile API. Returns the first candidate
+    /// that authenticates, is not the OAuth token itself, and passes the spoof chain.
+    /// </summary>
+    private async Task<string?> TryGetEtwSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct)
+    {
+        if (!IsXboxAppRunning())
+        {
+            DiagLog.Write("[SPOOF] Xbox app is not running; ETW capture skipped");
+            return null;
+        }
+
+        // The Xbox app heartbeats every few minutes; a single 30s window often misses
+        // its traffic, so retry the capture until candidates appear (bounded).
+        var candidates = new List<string>();
+        for (int attempt = 1; attempt <= 3 && candidates.Count == 0; attempt++)
+        {
+            candidates = await Task.Run(() => XAU.Util.Etw.EtwTokenCapture.CaptureCandidates(30), ct);
+            DiagLog.Write($"[SPOOF] ETW capture attempt {attempt}: {candidates.Count} token candidate(s)");
+        }
+
+        foreach (var candidate in candidates)
+        {
+            string sanitized = SanitizeXauth(candidate);
+            if (string.IsNullOrWhiteSpace(sanitized) || sanitized == SpooferAuth)
+                continue;
+
+            if (!await TokenAuthenticatesAsync(sanitized, ct))
+                continue;
+
+            try
+            {
+                await RunSpoofChainAsync(sanitized, xuid, spoofedTitleId, ct);
+                DiagLog.Write("[SPOOF] ETW-captured app token accepted by presence");
+                return sanitized;
+            }
+            catch (HttpRequestException)
+            {
+                // candidate authenticates but presence still rejects it; try the next one
+            }
+        }
+        return null;
+    }
+
+    private static bool IsXboxAppRunning()
+    {
+        foreach (var name in new[] { "XboxPcApp", "XboxPcAppFT", "XboxApp" })
+        {
+            if (System.Diagnostics.Process.GetProcessesByName(name).Length > 0)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>True when the given XBL3.0 header value authenticates the profile API.</summary>
+    private async Task<bool> TokenAuthenticatesAsync(string xauth, CancellationToken ct)
+    {
+        try
+        {
+            const string profileUrl = "https://profile.xboxlive.com/users/me/profile/settings?settings=Gamertag";
+            SetSpoofHeaders(profileUrl, xauth);
+            using var resp = await _spooferClient.GetAsync(profileUrl, ct);
+            return resp.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private async Task RunSpoofChainAsync(string xauth, string xuid, string spoofedTitleId, CancellationToken ct)
