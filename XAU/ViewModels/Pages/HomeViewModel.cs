@@ -8,7 +8,6 @@ using XAU.Util.Logging;
 using XAU.Util.Diagnostics;
 using System.Windows.Media;
 using Wpf.Ui.Controls;
-using Memory;
 using System.Net.Http;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json;
@@ -33,7 +32,7 @@ namespace XAU.ViewModels.Pages
 
     public partial class HomeViewModel : ObservableObject, INavigationAware
     {
-        public static string ToolVersion = "26.11.26";
+        public static string ToolVersion = "26.12.16";
         public static string EventsVersion = "1.0";
 
         //attach vars
@@ -86,12 +85,6 @@ namespace XAU.ViewModels.Pages
         private TimeSpan _snackbarDuration = TimeSpan.FromSeconds(2);
         private readonly IContentDialogService _contentDialogService;
 
-        private const string XAuthScanPattern = "58 42 4C 33 2E 30 20 78 3D";
-
-        // Newer Xbox app builds store the token as UTF-16 ("XBL3.0 x=" with
-        // interleaved null bytes). Read with Encoding.Unicode, not UTF-8.
-        private const string XAuthScanPatternUtf16 = "58 00 42 00 4C 00 33 00 2E 00 30 00 20 00 78 00 3D 00";
-
         [RelayCommand]
         private void RefreshProfile()
         {
@@ -117,10 +110,8 @@ namespace XAU.ViewModels.Pages
             }
         }
 
-        Mem m = new Mem();
         public BackgroundWorker XauthWorker = new BackgroundWorker();
         public BackgroundWorker EventsTokenWorker = new BackgroundWorker();
-        bool IsAttached = false;
         bool GrabbedProfile = false;
         bool _grabProfileInFlight = false;
         public static bool XAUTHTested = false;
@@ -132,25 +123,14 @@ namespace XAU.ViewModels.Pages
         // on this class; instance entry points (TryRecoverAuthAsync) are reached through this.
         public static HomeViewModel? Instance;
 
-        // Cadence/anti-thrash state for the memory-scan token grabber. While we already hold a
-        // (possibly expired) token we don't re-scan the whole user address space on every ~1s poll
-        // tick -- only often enough to notice the Xbox app refreshing to a NEW token. See
-        // ShouldScanForXauth / ShouldAdoptScannedToken.
         // How often the logged-in probe re-validates a HELD token. Without this an OAuth/SISU XBL3.0
         // token that expires hours into a session is never detected: TestXAUTH used to run only while
         // signed OUT, so the first sign of expiry was every other API call 401-ing at once.
         private static readonly TimeSpan LoggedInProbeInterval = TimeSpan.FromMinutes(15);
 
-        private static readonly TimeSpan XauthScanInterval = TimeSpan.FromSeconds(5);
-        private static DateTime _lastXauthScanUtc = DateTime.MinValue;
-        private bool _xauthScanInFlight = false;
-
-        // Re-test cadence, deliberately separate from adoption. Because we only adopt a CHANGED token
-        // (ShouldAdoptScannedToken), a token whose first TestXAUTH transiently failed/401'd would never be
-        // re-tested if the test were gated purely off XAUTHTested -- the old spammy code only self-healed
-        // by re-adopting the same token every tick. So give the test its own bounded re-arm clock plus an
-        // in-flight lock: at most one attempt per XauthScanInterval, no overlap, and it keeps retrying the
-        // token we hold so a token that merely wasn't ready yet (fresh launch) still logs in.
+        // Re-test cadence: the test gets its own bounded re-arm clock plus an in-flight lock -- at most
+        // one attempt per interval, no overlap, and it keeps retrying the token we hold so a token that
+        // merely wasn't ready yet (fresh launch) still logs in.
         private static DateTime _lastXauthTestUtc = DateTime.MinValue;
         private bool _xauthTestInFlight = false;
         private readonly object _authStateLock = new object();
@@ -159,29 +139,6 @@ namespace XAU.ViewModels.Pages
 
         private bool IsCurrentAuthGeneration(int generation) =>
             Volatile.Read(ref _authGeneration) == generation;
-
-        // Tunable, persisted (XAUSettings.XauthScanReadLength): how many bytes ReadString() copies at each
-        // AoB hit while locating the sign-in token. ReadString is zero-terminated (it splits on the first
-        // NUL), so a generous value is essentially free; the ONE real hazard is a value that is too SMALL,
-        // which truncates a valid token so TestXAUTH then sees a malformed token and gets a 400 (not a 401)
-        // -- exactly the "could my token just be invalid?" false positive. The floor sits far above the
-        // ~2.6KB token actually observed, so a genuine token can never be cut. See NormalizeScanReadLength.
-        public const int MinScanReadLength = 4096;
-        public const int MaxScanReadLength = 262144;
-        public const int DefaultScanReadLength = 16384;
-        public static int ScanReadLength = DefaultScanReadLength;
-
-        public static bool ShouldAcceptScanReadLength(int length)
-            => length >= MinScanReadLength && length <= MaxScanReadLength;
-
-        public static int NormalizeScanReadLength(int length)
-        {
-            if (length < MinScanReadLength)
-                return MinScanReadLength;
-            if (length > MaxScanReadLength)
-                return MaxScanReadLength;
-            return length;
-        }
 
         private bool _isInitialized = false;
         private bool _isInitializing = false;
@@ -523,17 +480,18 @@ namespace XAU.ViewModels.Pages
                 {
                     file.Write(defaultSettingsJson);
                 }
-                if (Settings.OAuthLogin)
-                {
-                    _ = OAuthLogin();
-                }
-
+                // OAuth-only: even a fresh install should run the login path. Without a saved
+                // session it opens the interactive sign-in instead of silently doing nothing
+                // while the old memory-scanner path (removed) used to fetch a token.
+                _ = OAuthLogin();
             }
             CheckForEventUpdates();
             CheckForXboxGamesDatabaseUpdate();
             LoadSettings();
-            if (Settings.OAuthLogin)
-                _ = OAuthLogin();
+            // OAuth-only: OAuthLogin() restores the saved session silently and only opens the
+            // interactive login when there is no valid saved session. The memory-scanner fallback
+            // that used to serve OAuthLogin=false users is gone, so there is no token without it.
+            _ = OAuthLogin();
             _isInitialized = true;
             if (Settings.AutoLaunchXboxAppEnabled && XboxAppPid() == 0)
             {
@@ -573,57 +531,33 @@ namespace XAU.ViewModels.Pages
         }
 
         #region Xauth
-        // The updated Xbox app (2612.x) no longer runs XboxPcApp.exe; its
-        // full-trust host process XboxPcAppFT.exe holds the token in memory.
-        private bool OpenXboxAppProcess()
+        // The Xbox app (2612.x) runs as XboxPcAppFT.exe. Only used for the Auto-launch toggle and
+        // the status text -- tokens are never taken from the app's process memory.
+        private static int XboxAppPid()
         {
-            if (m.OpenProcess(ProcessNames.XboxPcApp))
-                return true;
-            return m.OpenProcess(ProcessNames.XboxPcAppFt);
-        }
-
-        private int XboxAppPid()
-        {
-            int pid = m.GetProcIdFromName(ProcessNames.XboxPcApp);
-            if (pid == 0)
-                pid = m.GetProcIdFromName(ProcessNames.XboxPcAppFt);
-            return pid;
+            foreach (var name in new[] { ProcessNames.XboxPcApp, ProcessNames.XboxPcAppFt })
+            {
+                foreach (var proc in Process.GetProcessesByName(name))
+                    return proc.Id;
+            }
+            return 0;
         }
 
         public void XauthWorker_DoWork(object sender, DoWorkEventArgs e)
         {
-            // OAuth mode: the token comes from SISU, not the Xbox app's memory, so there is nothing to
+            // OAuth-only: the token comes from SISU, not the Xbox app's memory, so there is nothing to
             // attach/scan. Stay ALIVE (idle tick) so ProgressChanged keeps firing: it drives the periodic
             // logged-in probe that detects an expired XBL3.0 token and triggers silent recovery. The old
             // `while (!Settings.OAuthLogin)` exit made this worker die forever on OAuth login, which is
             // why a token expiring hours later was never detected or refreshed.
-            if (Settings.OAuthLogin)
-            {
-                Thread.Sleep(15000);
-                XauthWorker.ReportProgress(0);
-                return;
-            }
-            while (!Settings.OAuthLogin)
-            {
-                if (!OpenXboxAppProcess())
-                {
-                    IsAttached = false;
-                    Thread.Sleep(1000);
-                }
-                else
-                {
-                    IsAttached = true;
-                }
-                Thread.Sleep(1000);
-                XauthWorker.ReportProgress(0);
-            }
-            Thread.Sleep(5000);
+            Thread.Sleep(15000);
+            XauthWorker.ReportProgress(0);
         }
         public void XauthWorker_ProgressChanged(object sender, ProgressChangedEventArgs e)
         {
-            if (IsAttached || XAUTH.Length > 0)
+            if (XAUTH.Length > 0)
             {
-                Attached = $"Attached to xbox app ({XboxAppPid().ToString()})";
+                Attached = $"Xbox session active ({XboxAppPid().ToString()})";
                 AttachedColor = new SolidColorBrush(Colors.Green);
                 if (IsLoggedIn)
                 {
@@ -631,41 +565,25 @@ namespace XAU.ViewModels.Pages
                         GrabProfile();
                     LoggedIn = "Logged In";
                     LoggedInColor = new SolidColorBrush(Colors.Green);
-
-                    // Periodically re-validate the token even while logged in, so an expiry mid-session
-                    // (typical after hours of spoofing) is caught here and recovered, instead of surfacing
-                    // as random 401s from every consumer at once.
-                    if (XAUTH.Length > 0 &&
-                        ShouldTestXauth(_xauthTestInFlight, _lastXauthTestUtc, DateTime.UtcNow, LoggedInProbeInterval))
-                    {
-                        _xauthTestInFlight = true;
-                        _lastXauthTestUtc = DateTime.UtcNow;
-                        TestXAUTH();
-                    }
                 }
                 else
                 {
-                    if (!SettingsViewModel.ManualXauth && !Settings.OAuthLogin)
-                    {
-                        GetXAUTH();
-                        SettingsViewModel.ManualXauth = false;
-                    }
                     LoggedIn = "Not Logged In";
                     LoggedInColor = new SolidColorBrush(Colors.Red);
+                }
 
-                    // Test on its own bounded cadence rather than keying off XAUTHTested. Keep retrying the
-                    // token we hold so a transient 401 / not-yet-ready token still logs the user in, instead
-                    // of one failed attempt latching us out until a genuinely different token shows up.
-                    if (XAUTH.Length > 0 &&
-                        ShouldTestXauth(_xauthTestInFlight, _lastXauthTestUtc, DateTime.UtcNow, XauthScanInterval))
-                    {
-                        _xauthTestInFlight = true;
-                        _lastXauthTestUtc = DateTime.UtcNow;
-                        TestXAUTH();
-                    }
+                // Periodically re-validate the token even while logged in, so an expiry mid-session
+                // (typical after hours of spoofing) is caught here and recovered, instead of surfacing
+                // as random 401s from every consumer at once.
+                if (XAUTH.Length > 0 &&
+                    ShouldTestXauth(_xauthTestInFlight, _lastXauthTestUtc, DateTime.UtcNow, LoggedInProbeInterval))
+                {
+                    _xauthTestInFlight = true;
+                    _lastXauthTestUtc = DateTime.UtcNow;
+                    TestXAUTH();
                 }
             }
-            if (XboxAppPid() == 0)
+            else
             {
                 Attached = "Not Attached";
                 AttachedColor = new SolidColorBrush(Colors.Red);
@@ -675,117 +593,6 @@ namespace XAU.ViewModels.Pages
         {
             StartWorker(XauthWorker);
         }
-        /// <summary>
-        /// True when the ~1s XauthWorker tick may start a fresh AoBScan. Once we hold a token we
-        /// only re-scan on XauthScanInterval so we can notice the Xbox app refreshing to a new
-        /// token, instead of hammering the whole address space (and the Xbox profile API, via the
-        /// re-armed TestXAUTH) every tick. `inFlight` stops overlapping scans; the `DateTime.MinValue`
-        /// fast-path makes the very first scan immediate.
-        /// </summary>
-        public static bool ShouldScanForXauth(DateTime lastScanUtc, DateTime nowUtc, bool inFlight)
-        {
-            if (inFlight)
-                return false;
-            if (lastScanUtc == DateTime.MinValue)
-                return true;
-            return (nowUtc - lastScanUtc) >= XauthScanInterval;
-        }
-
-        /// <summary>
-        /// True when a scanned token should be adopted. Keeps the original frequency>3 confidence
-        /// bar, but additionally requires the string to DIFFER from the token we already hold:
-        /// re-adopting an identical token would reset XAUTHTested=false and re-arm TestXAUTH, so an
-        /// expired token would be re-tested once per poll tick forever. Ignoring unchanged tokens
-        /// lets that dead token settle until the Xbox app produces a genuinely new one.
-        /// </summary>
-        public static bool ShouldAdoptScannedToken(string scanned, string current, int frequency,
-            int distinctNonEmptyCandidates = -1, bool heldTokenRejected = false)
-        {
-            if (string.IsNullOrEmpty(scanned))
-                return false;
-            // Standard confidence bar. Exceptions, only while the session is unproven:
-            // 1. Nothing held + a lone candidate: the Xbox app sometimes exposes just 1-3 copies
-            //    (log 2026-09-30 17:11: bestFreq=3, need >3) and the old rule blocked login forever.
-            // 2. Held token was rejected (401) while signed out + few distinct candidates: several
-            //    plausible tokens/truncations compete at freq 1 (log 2026-09-30 17:41: valid=3,
-            //    bestFreq=1). Frequency cannot pick a winner; the profile API referees, so rotate.
-            if (frequency <= 3)
-            {
-                bool rotate = heldTokenRejected && distinctNonEmptyCandidates is >= 2 and <= 8;
-                bool lone = current.Length == 0 && distinctNonEmptyCandidates == 1;
-                if (!rotate && !lone)
-                    return false;
-            }
-            return scanned != current;
-        }
-
-        /// <summary>
-        /// Picks the most-frequent NON-empty scanned token (tie broken by the longer string, a better
-        /// bet against a real token than a truncated read). Empties -- what ReadString returns "" for when
-        /// an address is unreadable or below 0x10000 -- are ignored so they can never outrank a genuine
-        /// token. That was the bug behind "can't log in": the old single top-1 pick let the most-common
-        /// empty string (a very high duplicate count) defeat ShouldAdoptScannedToken's empty-check and
-        /// block adoption outright. Returns ("", 0) when every candidate is empty. Pure; unit-testable.
-        /// </summary>
-        public static string SelectBestScannedToken(IEnumerable<KeyValuePair<string, int>> frequency, out int bestFrequency)
-        {
-            bestFrequency = 0;
-            string best = "";
-            if (frequency == null)
-                return best;
-
-            foreach (var pair in frequency)
-            {
-                if (string.IsNullOrWhiteSpace(pair.Key))
-                    continue;
-                if (pair.Value > bestFrequency
-                    || (pair.Value == bestFrequency && pair.Key.Length > best.Length))
-                {
-                    best = pair.Key;
-                    bestFrequency = pair.Value;
-                }
-            }
-            return best;
-        }
-
-        /// <summary>Number of DISTINCT non-empty token strings in the scan, for the lone-candidate rule.</summary>
-        public static int CountDistinctNonEmptyTokens(IEnumerable<KeyValuePair<string, int>> frequency)
-        {
-            if (frequency == null)
-                return 0;
-            int distinct = 0;
-            foreach (var pair in frequency)
-                if (!string.IsNullOrWhiteSpace(pair.Key))
-                    distinct++;
-            return distinct;
-        }
-
-        /// <summary>
-        /// Structural check for a scanned XBL3.0 token. The AoB pattern only proves the prefix is
-        /// present; a long read from an unterminated buffer returns the prefix followed by
-        /// arbitrary memory, which frequency counting treats as a distinct garbage candidate
-        /// (log 2026-09-30 17:36: distinct=11, bestFreq=1, bestLen=16384). A real token is
-        /// "XBL3.0 x={digits};{token body}" with no whitespace, in a plausible size range.
-        /// </summary>
-        private static readonly System.Text.RegularExpressions.Regex XblTokenShape =
-            new(@"^XBL3\.0 x=\d{6,20};[A-Za-z0-9+/_=\-\.]{200,8000}$",
-                System.Text.RegularExpressions.RegexOptions.Compiled);
-
-        public static bool IsPlausibleXblToken(string? candidate) =>
-            !string.IsNullOrWhiteSpace(candidate) && XblTokenShape.IsMatch(candidate);
-
-        /// <summary>Keeps only candidates that parse as XBL3.0 tokens, dropping prefixed garbage.</summary>
-        public static Dictionary<string, int> FilterPlausibleTokens(IEnumerable<KeyValuePair<string, int>> frequency)
-        {
-            var filtered = new Dictionary<string, int>();
-            if (frequency == null)
-                return filtered;
-            foreach (var pair in frequency)
-                if (IsPlausibleXblToken(pair.Key))
-                    filtered[pair.Key] = pair.Value;
-            return filtered;
-        }
-
         /// <summary>
         /// True when a TestXAUTH attempt may run: never overlapping (inFlight) and at most one per
         /// <paramref name="interval"/>. Deliberately does NOT consult XAUTHTested -- a token that 401'd once
@@ -802,129 +609,6 @@ namespace XAU.ViewModels.Pages
             return (nowUtc - lastTestUtc) >= interval;
         }
 
-        private async void GetXAUTH()
-        {
-            if (!ShouldScanForXauth(_lastXauthScanUtc, DateTime.UtcNow, _xauthScanInFlight))
-                return;
-
-            int generation = Volatile.Read(ref _authGeneration);
-            _xauthScanInFlight = true;
-            try
-            {
-                var swScan = System.Diagnostics.Stopwatch.StartNew();
-                // Scan both ASCII and UTF-16 layouts; the Xbox app changed the
-                // on-memory token encoding between versions.
-                var asciiCandidates = await CollectXauthCandidates(XAuthScanPattern, Encoding.UTF8);
-                var utf16Candidates = await CollectXauthCandidates(XAuthScanPatternUtf16, Encoding.Unicode);
-                var XauthStrings = asciiCandidates.Concat(utf16Candidates).ToArray();
-                if (!IsCurrentAuthGeneration(generation))
-                    return;
-                long scanMs = swScan.ElapsedMilliseconds;
-                // The expensive AoBScan has now run, so start backing off from here regardless of
-                // whether this particular scan yielded a usable token.
-                _lastXauthScanUtc = DateTime.UtcNow;
-
-                long readMs = swScan.ElapsedMilliseconds - scanMs;
-
-                Dictionary<string, int> frequency = new Dictionary<string, int>();
-                foreach (string str in XauthStrings)
-                {
-                    if (!frequency.ContainsKey(str))
-                    {
-                        frequency[str] = 1;
-                    }
-                    else
-                    {
-                        frequency[str]++;
-                    }
-                }
-
-                if (XauthStrings.Length == 0)
-                {
-                    DiagLog.Write(
-                        $"[XAUTHDBG] scan found no XBL3.0 token candidates in Xbox app memory (signed in there yet?) " +
-                        $"[scan={scanMs}ms read={readMs}ms]");
-                    return;
-                }
-
-                // Highest count over ALL keys (including the empty string unreadable addresses read back as).
-                // Kept only so the "below confidence" diagnostic keeps its original, comparable meaning.
-                int topFreqAll = 0;
-                foreach (var pair in frequency)
-                {
-                    if (pair.Value > topFreqAll)
-                        topFreqAll = pair.Value;
-                }
-
-                // Selection runs over STRUCTURALLY VALID candidates only: the AoB pattern matches
-                // the prefix inside larger unterminated buffers, so raw reads are often prefix +
-                // memory garbage (log 2026-09-30 17:36: distinct=11, bestFreq=1, bestLen=16384).
-                // Empties and garbage never outrank a genuine token this way.
-                Dictionary<string, int> validFrequency = FilterPlausibleTokens(frequency);
-
-                // Adopt the most-frequent valid candidate; a lone valid candidate is accepted
-                // below the confidence bar only when we hold nothing (ShouldAdoptScannedToken).
-                // Rotation while SIGNED OUT (not just after a rejection): at fresh startup several
-                // plausible candidates compete at freq 1 (log 2026-09-30 18:03: valid=4, bestFreq=1,
-                // currentXAUThLen=0) and nothing is ever adopted to reject — the gate must be open
-                // from the first scan. The profile API referees; once logged in the bar resumes.
-                bool rotating = !IsLoggedIn;
-                Dictionary<string, int> selectableFrequency = rotating && XAUTH.Length > 0
-                    ? validFrequency.Where(kvp => kvp.Key != XAUTH)
-                        .ToDictionary(kvp => kvp.Key, kvp => kvp.Value)
-                    : validFrequency;
-
-                string best = SelectBestScannedToken(selectableFrequency, out int bestFreq);
-                int distinctNonEmpty = CountDistinctNonEmptyTokens(validFrequency);
-                bool adoptedNew;
-                lock (_authStateLock)
-                {
-                    if (!IsCurrentAuthGeneration(generation))
-                        return;
-                    adoptedNew = ShouldAdoptScannedToken(best, XAUTH, bestFreq, distinctNonEmpty,
-                        heldTokenRejected: rotating);
-                    if (adoptedNew)
-                    {
-                        XAUTH = best;
-                        XAUTHTested = false;
-                    }
-                }
-
-                DiagLog.Write(
-                    $"[XAUTHDBG] scan: candidates={XauthStrings.Length}, distinct={frequency.Count}, " +
-                    $"valid={validFrequency.Count}, topFreq={topFreqAll} (need >3, lone-valid bypasses), " +
-                    $"bestFreq={bestFreq}, bestLen={best.Length}, " +
-                    $"currentXAUThLen={XAUTH.Length}, adoptedNew={adoptedNew} [scan={scanMs}ms read={readMs}ms]" +
-                    (best.Length == 0
-                        ? " (no structurally valid token in memory -- Xbox app signed out or token not fully written yet?)"
-                        : ""));
-            }
-            catch (Exception ex)
-            {
-                // Failed scans need the same backoff as successful scans, unless this session was
-                // invalidated by a cache clear that deliberately reset the clock for an immediate retry.
-                if (IsCurrentAuthGeneration(generation))
-                    _lastXauthScanUtc = DateTime.UtcNow;
-                DiagLog.Write($"[XAUTHDBG] GetXAUTH scan failed: {ex.GetType().Name}; retrying on next cadence.");
-            }
-            finally
-            {
-                _xauthScanInFlight = false;
-            }
-        }
-
-        private async Task<string[]> CollectXauthCandidates(string scanPattern, System.Text.Encoding encoding)
-        {
-            IEnumerable<long> scanResults = await m.AoBScan(scanPattern, true);
-            var candidates = new List<string>();
-            foreach (var address in scanResults)
-            {
-                string token = m.ReadString(address.ToString("X"), length: ScanReadLength, stringEncoding: encoding);
-                if (!string.IsNullOrEmpty(token) && token.StartsWith("XBL3.0 x="))
-                    candidates.Add(token);
-            }
-            return candidates.ToArray();
-        }
         private async void TestXAUTH()
         {
             int generation = Volatile.Read(ref _authGeneration);
@@ -996,16 +680,14 @@ namespace XAU.ViewModels.Pages
 
         #region AuthRecovery
         // Central 401 recovery. Before this existed, an XBL3.0 token expiring mid-session (typical
-        // after 24h of spoofing) left the app signed out forever: OAuth mode never re-ran SISU with
-        // the saved refresh token, and memory-scan mode only recovered by luck when the Xbox app
-        // happened to hold a fresh token. Every 401 consumer now funnels through here.
+        // after 24h of spoofing) left the app signed out forever. Every 401 consumer now funnels
+        // through here; recovery always runs the silent OAuth refresh path.
         private int _authRecoveryInFlight = 0;
         private DateTime _lastAuthRecoveryUtc = DateTime.MinValue;
         private static readonly TimeSpan AuthRecoveryCooldown = TimeSpan.FromMinutes(2);
 
         // A heartbeat 401 can arrive before the periodic profile probe marks the held token
-        // invalid. Memory-scan replacements must be profile-tested on the short signed-out
-        // cadence before a waiting spoofer resumes.
+        // invalid. Discard the rejected session so a waiting spoofer does not resume with it.
         internal void MarkSessionRejected()
         {
             lock (_authStateLock)
@@ -1021,10 +703,8 @@ namespace XAU.ViewModels.Pages
 
         /// <summary>
         /// Attempts silent token re-acquisition after a 401. Returns true only after SISU has issued
-        /// a new XAUTH (OAuth path); endpoint-specific authorization is still checked separately.
-        /// In memory-scan mode there is nothing to await -- we force
-        /// an immediate rescan and let the usual scan/adopt/test loop take over, so returns false and
-        /// the caller stays signed-out until that loop succeeds.
+        /// a new XAUTH; endpoint-specific authorization is still checked separately. Returns false
+        /// and the caller stays signed-out until the user logs in again.
         /// Fire-and-forget callers use StartAuthRecovery().
         /// </summary>
         public async Task<bool> TryRecoverAuthAsync()
@@ -1042,17 +722,8 @@ namespace XAU.ViewModels.Pages
                     "Your session token was rejected -- XAU is re-authenticating in the background.",
                     ControlAppearance.Info, SymbolRegular.ArrowClockwise24);
 
-                if (Settings.OAuthLogin)
-                    return await TryRecoverOAuthAsync();
-
-                // Memory-scan mode: force a scan and profile-test its replacement before
-                // another heartbeat can reuse a token merely found in process memory.
-                DiagLog.Write("[AUTHRECOVERY] token rejected (401); forcing immediate XAUTH memory re-scan");
                 MarkSessionRejected();
-                SettingsViewModel.ManualXauth = false;
-                _lastXauthScanUtc = DateTime.MinValue;
-                GetXAUTH();
-                return false;
+                return await TryRecoverOAuthAsync();
             }
             finally
             {
@@ -1657,7 +1328,6 @@ namespace XAU.ViewModels.Pages
                 XAUTH = "";
                 XAUTHTested = false;
                 InitComplete = false;
-                _lastXauthScanUtc = DateTime.MinValue;
                 _lastXauthTestUtc = DateTime.MinValue;
                 SettingsViewModel.ManualXauth = false;
 
@@ -2136,8 +1806,6 @@ namespace XAU.ViewModels.Pages
             Settings.OAuthLogin = settings.OAuthLogin;
             Settings.EnableDiagnosticsLog = settings.EnableDiagnosticsLog;
             DiagLog.Enabled = Settings.EnableDiagnosticsLog;
-            Settings.XauthScanReadLength = settings.XauthScanReadLength;
-            ScanReadLength = NormalizeScanReadLength(Settings.XauthScanReadLength);
             Settings.AutoGrabEventsToken = settings.AutoGrabEventsToken;
             Settings.CachedEventsToken = settings.CachedEventsToken;
             Settings.EventsTokenObtainedAt = settings.EventsTokenObtainedAt;

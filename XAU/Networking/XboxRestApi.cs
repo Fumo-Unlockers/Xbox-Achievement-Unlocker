@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
-using XAU.Services.Spoofer;
 using XAU.Util.Diagnostics;
 using XAU.Util.Logging;
 using Newtonsoft.Json;
@@ -311,7 +310,7 @@ public class XboxRestAPI
     }
 
     /// <summary>
-    /// Trims an XBL3.0 token to exactly "XBL3.0 x=&lt;hex&gt;;&lt;payload&gt;". The memory-scan token
+    /// Trims an XBL3.0 token to exactly "XBL3.0 x=&lt;hex&gt;;&lt;payload&gt;". A manually pasted token
     /// can carry trailing whitespace/NULs or garbage after the payload; profile/userstats accept
     /// that, but presence/heartbeat reject it (HTTP 403). Pure; unit-testable.
     /// </summary>
@@ -388,31 +387,96 @@ public class XboxRestAPI
             await RunSpoofChainAsync(SpooferAuth, xuid, spoofedTitleId, cancellationToken);
             return;
         }
-        catch (OperationCanceledException)
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
         {
-            throw;
-        }
-        catch (HttpRequestException ex)
-        {
-            // A 401 is token rejection, not an endpoint quirk: fall back to auth recovery
-            // immediately instead of retrying with a different token.
-            if (ex.StatusCode == HttpStatusCode.Unauthorized)
-                throw;
+            DiagLog.Write("[SPOOF] presence rejected the OAuth token (403); trying ETW-captured Xbox app token");
         }
 
-        // Hybrid spoofing (OAuth login): OAuth/SISU-minted tokens lack the title/device claims
-        // presence-heartbeat requires (403 Forbidden) while the Xbox app's own memory-scanned
-        // token carries them and is accepted. When OAuth mode is active and the chain failed
-        // with the primary token, retry once with a freshly scanned app token.
-        if (!HomeViewModel.Settings.OAuthLogin)
-            throw new HttpRequestException("Heartbeat failed: presence rejected the primary token", null, HttpStatusCode.Forbidden);
+        // Presence/heartbeat requires the title/device claim set only the store app's
+        // own token carries. Capture-shaped fallback: trace the Xbox app's own HTTPS
+        // traffic via ETW (no ReadProcessMemory) and referee the captured tokens.
+        string? appToken = await TryGetEtwSpoofTokenAsync(xuid, spoofedTitleId, cancellationToken);
+        if (appToken == null)
+        {
+            // Clean failure state (option 3): say exactly what is missing instead of retrying.
+            DiagLog.Write("[SPOOF] ETW capture produced no usable Xbox app token; spoofer requires the Xbox app running and signed in");
+            throw new HttpRequestException(
+                "Presence spoofing requires the Xbox app (running and signed in); no app token was found via ETW capture.",
+                null, HttpStatusCode.Forbidden);
+        }
 
-        var memToken = await GetMemorySpoofTokenAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(memToken) || memToken == SpooferAuth)
-            throw new HttpRequestException("Heartbeat failed: presence rejected the OAuth token and no usable app token was found in Xbox app memory", null, HttpStatusCode.Forbidden);
+        await RunSpoofChainAsync(appToken, xuid, spoofedTitleId, cancellationToken);
+    }
 
-        DiagLog.Write("[SPOOF] primary (OAuth) token rejected by presence; retrying with memory-scanned Xbox app token");
-        await RunSpoofChainAsync(memToken, xuid, spoofedTitleId, cancellationToken);
+    /// <summary>
+    /// Runs an ETW capture over the Xbox app's network traffic, then referees each
+    /// captured token candidate against the profile API. Returns the first candidate
+    /// that authenticates, is not the OAuth token itself, and passes the spoof chain.
+    /// </summary>
+    private async Task<string?> TryGetEtwSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct)
+    {
+        if (!IsXboxAppRunning())
+        {
+            DiagLog.Write("[SPOOF] Xbox app is not running; ETW capture skipped");
+            return null;
+        }
+
+        // The Xbox app heartbeats every few minutes; a single 30s window often misses
+        // its traffic, so retry the capture until candidates appear (bounded).
+        var candidates = new List<string>();
+        for (int attempt = 1; attempt <= 3 && candidates.Count == 0; attempt++)
+        {
+            candidates = await Task.Run(() => XAU.Util.Etw.EtwTokenCapture.CaptureCandidates(30), ct);
+            DiagLog.Write($"[SPOOF] ETW capture attempt {attempt}: {candidates.Count} token candidate(s)");
+        }
+
+        foreach (var candidate in candidates)
+        {
+            string sanitized = SanitizeXauth(candidate);
+            if (string.IsNullOrWhiteSpace(sanitized) || sanitized == SpooferAuth)
+                continue;
+
+            if (!await TokenAuthenticatesAsync(sanitized, ct))
+                continue;
+
+            try
+            {
+                await RunSpoofChainAsync(sanitized, xuid, spoofedTitleId, ct);
+                DiagLog.Write("[SPOOF] ETW-captured app token accepted by presence");
+                return sanitized;
+            }
+            catch (HttpRequestException)
+            {
+                // candidate authenticates but presence still rejects it; try the next one
+            }
+        }
+        return null;
+    }
+
+    private static bool IsXboxAppRunning()
+    {
+        foreach (var name in new[] { "XboxPcApp", "XboxPcAppFT", "XboxApp" })
+        {
+            if (System.Diagnostics.Process.GetProcessesByName(name).Length > 0)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>True when the given XBL3.0 header value authenticates the profile API.</summary>
+    private async Task<bool> TokenAuthenticatesAsync(string xauth, CancellationToken ct)
+    {
+        try
+        {
+            const string profileUrl = "https://profile.xboxlive.com/users/me/profile/settings?settings=Gamertag";
+            SetSpoofHeaders(profileUrl, xauth);
+            using var resp = await _spooferClient.GetAsync(profileUrl, ct);
+            return resp.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private async Task RunSpoofChainAsync(string xauth, string xuid, string spoofedTitleId, CancellationToken ct)
@@ -455,72 +519,6 @@ public class XboxRestAPI
         throw new HttpRequestException("Heartbeat failed: " + string.Join(" | ", errors), null, HttpStatusCode.Forbidden);
     }
 
-    private string? _spoofMemToken;
-    private DateTime _spoofMemTokenAt = DateTime.MinValue;
-
-    /// <summary>
-    /// Scans the Xbox app processes for an XBL3.0 token and returns the first candidate the
-    /// profile API accepts (reads are frequently truncated/garbage-tailed, so each candidate is
-    /// refereed). Cached for 5 minutes; null when the Xbox app is not running or nothing passes.
-    /// </summary>
-    private async Task<string?> GetMemorySpoofTokenAsync(CancellationToken ct)
-    {
-        if (_spoofMemToken != null && DateTime.UtcNow - _spoofMemTokenAt < TimeSpan.FromMinutes(5))
-            return _spoofMemToken;
-
-        foreach (var proc in new[] { "XboxPcApp", "XboxPcAppFT" })
-        {
-            var scanner = new XauTokenScanner(proc);
-            if (!scanner.Attach())
-                continue;
-            List<(string token, int frequency, bool plausible)> candidates;
-            try
-            {
-                candidates = await scanner.ScanAsync(keepRaw: true);
-            }
-            catch (Exception ex)
-            {
-                DiagLog.Write($"[SPOOF] memory token scan ({proc}) failed: {ex.GetType().Name}: {ex.Message}");
-                continue;
-            }
-            foreach (var (raw, _, _) in candidates)
-            {
-                var candidate = SanitizeXauth(raw);
-                if (string.IsNullOrWhiteSpace(candidate))
-                    continue;
-                if (await ProfileAuthenticatesAsync(candidate, ct))
-                {
-                    _spoofMemToken = candidate;
-                    _spoofMemTokenAt = DateTime.UtcNow;
-                    DiagLog.Write($"[SPOOF] memory token acquired from {proc} (len={candidate.Length})");
-                    return _spoofMemToken;
-                }
-            }
-        }
-        return null;
-    }
-
-    /// <summary>True when the profile API accepts the given token (candidate referee).</summary>
-    private async Task<bool> ProfileAuthenticatesAsync(string xauth, CancellationToken ct)
-    {
-        try
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Get,
-                "https://profile.xboxlive.com/users/me/profile/settings?settings=Gamertag");
-            req.Headers.Add("Authorization", xauth);
-            req.Headers.Add("Accept-Language", _requestedResponseLanguage);
-            req.Headers.Add("Accept-Encoding", HeaderValues.AcceptEncoding);
-            req.Headers.Add("Accept", HeaderValues.Accept);
-            req.Headers.Add("x-xbl-contract-version", "2");
-            using var resp = await _httpClient.SendAsync(req, ct);
-            return resp.IsSuccessStatusCode;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     public async Task StopHeartbeatAsync(string xuid)
     {
         if (string.IsNullOrWhiteSpace(xuid))
@@ -531,9 +529,6 @@ public class XboxRestAPI
 
         // Best-effort removal across every URI the spoof may have used; a failure on one
         // (e.g. 404 because that variant was never set) must not abort cleanup of the rest.
-        // Hybrid (OAuth login): presence rejects OAuth-minted tokens on DELETE too, so retry
-        // the removals with the memory-scanned app token when the primary token is rejected.
-        _removalRejected = false;
         var targets = new (string url, string name)[]
         {
             (string.Format(InterpolatedXboxAPIUrls.HeartbeatUrl, xuid), "Heartbeat"),
@@ -545,19 +540,7 @@ public class XboxRestAPI
         {
             await TryRemovePresenceAsync(url, name, SpooferAuth);
         }
-        if (HomeViewModel.Settings.OAuthLogin && _removalRejected)
-        {
-            var memToken = await GetMemorySpoofTokenAsync(CancellationToken.None);
-            if (!string.IsNullOrWhiteSpace(memToken) && memToken != SpooferAuth)
-            {
-                DiagLog.Write("[SPOOF] presence removal rejected the OAuth token; retrying with memory-scanned Xbox app token");
-                foreach (var (url, name) in targets)
-                    await TryRemovePresenceAsync(url, name, memToken);
-            }
-        }
     }
-
-    private bool _removalRejected;
 
     private async Task TryRemovePresenceAsync(string url, string name, string xauth)
     {
@@ -569,7 +552,6 @@ public class XboxRestAPI
                 return;
             if ((int)response.StatusCode != 404)
             {
-                _removalRejected = _removalRejected || response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized;
                 DiagLog.Write($"[SPOOF] {name} removal returned {(int)response.StatusCode} {response.StatusCode}");
             }
         }

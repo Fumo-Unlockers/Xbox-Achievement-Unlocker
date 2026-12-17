@@ -39,7 +39,6 @@ namespace XAU.ViewModels.Pages
         [ObservableProperty] private bool _oAuthLogin;
         [ObservableProperty] private bool _autoGrabEventsToken;
         [ObservableProperty] private bool _enableDiagnosticsLog;
-        [ObservableProperty] private int _xauthScanReadLength = 16384;
         [ObservableProperty] private string _xauth;
 
         [ObservableProperty] private bool _serverEnabled;
@@ -72,7 +71,6 @@ namespace XAU.ViewModels.Pages
                     OAuthLogin = OAuthLogin,
                     AutoGrabEventsToken = AutoGrabEventsToken,
                     EnableDiagnosticsLog = EnableDiagnosticsLog,
-                    XauthScanReadLength = XauthScanReadLength,
                     // The events token and provenance are not settings-page fields. Copy them only
                     // after acquiring the same lock used by PersistEventsToken so saves cannot
                     // overwrite a concurrent token update with stale data.
@@ -86,30 +84,6 @@ namespace XAU.ViewModels.Pages
             }
             // Apply the just-saved choice immediately so turning logging off takes effect without a restart.
             DiagLog.Enabled = EnableDiagnosticsLog;
-            // Live-apply the scan read length too, so the very next token scan uses it (no restart needed).
-            HomeViewModel.ScanReadLength = HomeViewModel.NormalizeScanReadLength(XauthScanReadLength);
-        }
-
-        /// <summary>
-        /// Called by the Settings "Token Scan Read Length" box on each edit. Ignores non-numeric/transient
-        /// text (so the committed value is never clobbered mid-type), clamps into the acceptable band,
-        /// live-applies to HomeViewModel.ScanReadLength (the next scan uses it, no restart), and persists.
-        /// A no-op when unchanged, so populating the box on load writes nothing.
-        /// </summary>
-        public void OnScanReadLengthTextChanged(string text)
-        {
-            if (!int.TryParse(text,
-                    System.Globalization.NumberStyles.Integer,
-                    System.Globalization.CultureInfo.InvariantCulture, out int parsed))
-                return;
-
-            int normalized = HomeViewModel.NormalizeScanReadLength(parsed);
-            if (HomeViewModel.ScanReadLength == normalized && XauthScanReadLength == normalized)
-                return;
-
-            XauthScanReadLength = normalized;
-            HomeViewModel.ScanReadLength = normalized;
-            SaveSettings();
         }
 
         [RelayCommand]
@@ -235,7 +209,6 @@ namespace XAU.ViewModels.Pages
             OAuthLogin = HomeViewModel.Settings.OAuthLogin;
             AutoGrabEventsToken = HomeViewModel.Settings.AutoGrabEventsToken;
             EnableDiagnosticsLog = HomeViewModel.Settings.EnableDiagnosticsLog;
-            XauthScanReadLength = HomeViewModel.Settings.XauthScanReadLength;
         }
 
         private string GetAssemblyVersion()

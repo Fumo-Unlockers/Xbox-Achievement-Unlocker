@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using XAU.Util.Logging;
 using XAU.ViewModels.Pages;
 
 namespace XAU.Util.Etw
@@ -16,11 +17,37 @@ namespace XAU.Util.Etw
             @"""(\d{5,12})""\s*=\s*""(x:XBL3\.0 x=[^""]{100,})""",
             RegexOptions.Compiled);
         private static readonly Regex BareTokenRegex = new Regex(
-            @"x:XBL3\.0 x=[\w;+/=\-\.]{100,}",
+            @"XBL3\.0 x=[\w;+/=\-\.]{100,}",
             RegexOptions.Compiled);
         private static readonly Regex OneCollectorUrlRegex = new Regex(
             @"v20\.events\.data\.microsoft\.com|OneCollector",
             RegexOptions.Compiled);
+
+        /// <summary>
+        /// One-shot: start trace, wait, stop, extract. Returns every distinct token
+        /// candidate, highest score first (no cleanup; caller referees and cleans up).
+        /// </summary>
+        public static async Task<List<string>> CaptureCandidates(int captureSeconds)
+        {
+            HomeViewModel.EventsLog($"Starting ETW capture for {captureSeconds}s...");
+            Cleanup();
+            string method = Start();
+            if (method == null)
+            {
+                HomeViewModel.EventsLog("Failed to start ETW trace (not running as admin?)");
+                DiagLog.Write("[SPOOF] ETW trace failed to start - XAU must run as admin for netsh/logman");
+                return new List<string>();
+            }
+            HomeViewModel.EventsLog($"ETW started via {method}");
+            DiagLog.Write($"[SPOOF] ETW trace started via {method}, capturing {captureSeconds}s");
+            await Task.Delay(captureSeconds * 1000);
+            Stop(method);
+            await Task.Delay(2000); // flush
+            var candidates = ExtractTokenCandidates();
+            DiagLog.Write($"[SPOOF] ETW capture finished: {candidates.Count} token candidate(s)");
+            CleanupFiles();
+            return candidates;
+        }
 
         /// <summary>
         /// One-shot: start trace, wait, stop, extract, cleanup. Returns token or null.
@@ -105,12 +132,12 @@ namespace XAU.Util.Etw
             }
         }
 
-        public static string ExtractTokens()
+        public static List<string> ExtractTokenCandidates()
         {
             if (!File.Exists(EtwEtlPath))
             {
                 HomeViewModel.EventsLog("ETL file not found");
-                return null;
+                return new List<string>();
             }
 
             var fileSize = new FileInfo(EtwEtlPath).Length;
@@ -163,8 +190,60 @@ namespace XAU.Util.Etw
 
             HomeViewModel.EventsLog($"Total XBL3.0 hits across all chunks: {totalXblHits}");
 
+            // Diagnostics: did we capture ANY Xbox API traffic at all?
+            int xboxHits = 0;
+            {
+                using var fs3 = new FileStream(EtwEtlPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                byte[] buf3 = new byte[64 * 1024 * 1024];
+                long pos3 = 0;
+                while (pos3 < fs3.Length)
+                {
+                    fs3.Position = pos3;
+                    int n3 = fs3.Read(buf3, 0, buf3.Length);
+                    if (n3 == 0) break;
+                    string ascii3 = Encoding.ASCII.GetString(buf3, 0, n3);
+                    string utf163 = StripNullBytes(buf3, n3);
+                    xboxHits += CountOccurrences(ascii3, "xboxlive.com") + CountOccurrences(utf163, "xboxlive.com");
+                    pos3 += buf3.Length - 8192;
+                }
+            }
+            DiagLog.Write($"[SPOOF] ETW scan: xboxlive.com hits={xboxHits}, XBL3.0 hits={totalXblHits}");
+
             if (candidates.Count == 0)
             {
+                // Dump masked context around each raw XBL3.0 hit so we can see why
+                // CleanToken rejected them (truncation, prefix, spacing, encoding).
+                if (totalXblHits > 0)
+                {
+                    using var fsD = new FileStream(EtwEtlPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    byte[] bufD = new byte[64 * 1024 * 1024];
+                    long posD = 0;
+                    int dumped = 0;
+                    while (posD < fsD.Length && dumped < 3)
+                    {
+                        fsD.Position = posD;
+                        int nD = fsD.Read(bufD, 0, bufD.Length);
+                        if (nD == 0) break;
+                        string asciiD = Encoding.ASCII.GetString(bufD, 0, nD);
+                        foreach (var enc in new[] { asciiD, StripNullBytes(bufD, nD) })
+                        {
+                            int idxD = 0;
+                            while ((idxD = enc.IndexOf("XBL3.0", idxD, StringComparison.Ordinal)) >= 0 && dumped < 3)
+                            {
+                                int start = Math.Max(0, idxD - 30);
+                                int len = Math.Min(150, enc.Length - start);
+                                string ctx = enc.Substring(start, len);
+                                // mask the middle: keep first 25 and last 8 chars
+                                string masked = ctx.Length > 33 ? ctx[..25] + "..." + ctx[^8..] : ctx;
+                                DiagLog.Write($"[SPOOF] XBL3.0 hit context: {masked.Replace("\r", " ").Replace("\n", " ")}");
+                                dumped++;
+                                idxD += 6;
+                            }
+                            if (dumped >= 3) break;
+                        }
+                        posD += bufD.Length - 8192;
+                    }
+                }
                 HomeViewModel.EventsLog($"No regex candidates found (XBL3.0 hits={totalXblHits}). Trying IndexOf fallback...");
 
                 // Fallback: re-read and use IndexOf to extract tokens directly
@@ -205,7 +284,7 @@ namespace XAU.Util.Etw
                 if (candidates.Count == 0)
                 {
                     HomeViewModel.EventsLog("No token candidates found in ETL");
-                    return null;
+                    return new List<string>();
                 }
             }
 
@@ -220,15 +299,16 @@ namespace XAU.Util.Etw
                 HomeViewModel.EventsLog($"  score={score}, len={token.Length}, hash={hash}");
             }
 
-            // Take the highest-scored candidate. The scoring already prefers tokens
-            // seen near OneCollector traffic (+5000) and ticket-header context (+2000),
-            // which in practice separates Solitaire events tokens from the Xbox app's
-            // own XAUTH token (the latter scores ~3xxx without the OneCollector bonus).
-            // The former hardcoded x5t thumbprint filter was removed: it rejected every
-            // valid token whenever Microsoft rotated the events RP certificate.
-            var best = candidates[0];
-            HomeViewModel.EventsLog($"Returning top candidate: score={best.score}, len={best.token.Length}");
-            return best.token;
+            return candidates.Select(c => c.token).Distinct().ToList();
+        }
+
+        public static string ExtractTokens()
+        {
+            var tokens = ExtractTokenCandidates();
+            if (tokens.Count == 0)
+                return null;
+            HomeViewModel.EventsLog($"Returning top candidate: len={tokens[0].Length}");
+            return tokens[0];
         }
 
         public static void CleanupFiles()
@@ -319,7 +399,11 @@ namespace XAU.Util.Etw
             }
 
             string token = raw.Substring(0, end).TrimEnd();
-            if (!token.StartsWith("x:XBL3.0 x=")) return null;
+            // Accept both the Solitaire ticket form ("x:XBL3.0 x=...") and the real
+            // HTTP Authorization header form ("XBL3.0 x=<uhs>;<token>").
+            if (token.StartsWith("x:XBL3.0 x=", StringComparison.Ordinal))
+                token = token[2..];
+            if (!token.StartsWith("XBL3.0 x=", StringComparison.Ordinal)) return null;
             if (token.Length < 100) return null;
             if (!token.Contains(';')) return null;
 
@@ -349,6 +433,17 @@ namespace XAU.Util.Etw
             score += token.Length / 10;
 
             return score;
+        }
+
+        private static int CountOccurrences(string text, string needle)
+        {
+            int count = 0, idx = 0;
+            while ((idx = text.IndexOf(needle, idx, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                idx += needle.Length;
+            }
+            return count;
         }
 
         private static string StripNullBytes(byte[] data, int length)

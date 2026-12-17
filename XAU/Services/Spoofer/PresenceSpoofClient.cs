@@ -29,7 +29,7 @@ namespace XAU.Services.Spoofer
 
     /// <summary>
     /// Presence/heartbeat spoofer, UI-independent so it is testable from a console harness.
-    /// One instance per run; the token is supplied by the caller (memory scan, OAuth, or paste).
+    /// One instance per run; the token is supplied by the caller (OAuth session or paste).
     ///
     /// Chain order per Fumo PR #519: userpresence xuid -> userpresence /me ->
     /// presence-heartbeat xuid -> presence-heartbeat /me. A 401 aborts the chain (token
