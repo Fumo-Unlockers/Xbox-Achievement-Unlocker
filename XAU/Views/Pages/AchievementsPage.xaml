@@ -29,55 +29,50 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <Label
+                Grid.Row="0"
+                Grid.Column="0"
+                Margin="0,0,54,0"
+                Content="TitleID Override"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"/>
+            <Label
+                Grid.Row="0"
+                Grid.Column="1"
+                Margin="00,0,44,0"
+                Content="Search"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"/>
+
             <ui:TextBox
                 Grid.Row="1"
                 Grid.Column="0"
                 x:Name="TitleIDBox"
                 IsEnabled="{Binding ViewModel.TitleIDEnabled}"
                 Padding="10,4,8,7"
-                Margin="0,0,44,0"
+                Margin="0,0,8,0"
                 Text="{Binding ViewModel.TitleIDOverride, Mode=TwoWay}"
                 TextAlignment="Center"
-                ClearButtonEnabled="False" 
+                ClearButtonEnabled="False"
             ></ui:TextBox>
-            <ui:Button
-                Grid.Row="1"
-                Grid.Column="0"
-                x:Name="TitleIDRefreshButton"
-                IsEnabled="{Binding ViewModel.TitleIDEnabled}"
-                Padding="10,5,8,5"
-                Margin="10,0,5,0"
-                Content=""
-                HorizontalAlignment="Right"
-                Icon="{ui:SymbolIcon ArrowRepeatAll24}"
-                Command="{Binding ViewModel.RefreshAchievementsCommand}"/>
-            <Label 
-                Grid.Row="0" 
-                Grid.Column="0"
-                Margin="0,0,54,0"
-                Content="TitleID Override"
-                VerticalAlignment="Center"
-                HorizontalAlignment="Center"/>
-
-
             <ui:TextBox
                 Grid.Row="1"
                 Grid.Column="1"
                 x:Name="SearchBox"
                 IsEnabled="{Binding ViewModel.TitleIDEnabled}"
                 Padding="10,4,8,7"
-                Margin="0,0,44,0"
+                Margin="0,0,8,0"
                 Text="{Binding ViewModel.SearchText, Mode=TwoWay, IsAsync=true}"
                 TextAlignment="Center"
-                ClearButtonEnabled="False" 
+                ClearButtonEnabled="False"
                 KeyDown="SearchBox_OnKeyDownAsync"
             ></ui:TextBox>
             <ui:Button
@@ -91,63 +86,53 @@
                 HorizontalAlignment="Right"
                 Icon="{ui:SymbolIcon Search24}"
                 Command="{Binding ViewModel.SearchAndFilterAchievementsCommand}"/>
-            <Label 
-                Grid.Row="0" 
-                Grid.Column="1"
-                Margin="00,0,44,0"
-                Content="Search"
-                VerticalAlignment="Center"
-                HorizontalAlignment="Center"/>
-
-            <Label
-                Grid.Row="0"
+            <ui:Button
+                Grid.Row="1"
                 Grid.Column="2"
-                Margin="10,0,10,0"
-                Content="{Binding ViewModel.GameInfo}"
-                VerticalAlignment="Center"
-                HorizontalAlignment="Center"/>
-            <TextBlock
-                Grid.Row="1"
-                Grid.Column="3"
-                Margin="10,0,10,0"
-                Text="{Binding ViewModel.GameName}"
-                VerticalAlignment="Center"
-                HorizontalAlignment="Center"
-                TextWrapping="Wrap"
-                TextAlignment="Center"
-                />
-            <ui:Button
-                Grid.Row="0"
-                Grid.Column="4"
-                x:Name="UnlockAllButton"
-                IsEnabled="{Binding ViewModel.IsUnlockAllEnabled}"
-                Padding="10,5,8,5"
-                Margin="10,0,5,2"
-                Content="Unlock All"
-                HorizontalAlignment="Right"
-                Command="{Binding ViewModel.UnlockAllCommand}"
-            />
-            <ui:Button
-                Grid.Row="1"
-                Grid.Column="4"
                 x:Name="RefreshButton"
+                IsEnabled="{Binding ViewModel.TitleIDEnabled}"
                 Padding="10,5,8,5"
-                Margin="10,2,5,0"
-                Content="Refresh"
-                HorizontalAlignment="Stretch"
+                Margin="0,0,5,0"
+                Content=""
+                Icon="{ui:SymbolIcon ArrowRepeatAll24}"
                 Command="{Binding ViewModel.RefreshAchievementsCommand}"
             />
-            <ui:Button
-                Grid.Row="0"
-                Grid.Column="3"
-                x:Name="AutoUnlockBtn"
-                Padding="10,5,8,5"
-                Margin="83,0,2,0"
-                Content="Auto-Unlock"
-                HorizontalAlignment="Stretch" Click="AutoUnlockBtn_Click"
-                
-            />
-            <p:Border BorderThickness="1" p:Grid.Column="2" p:Grid.Row="1" p:Grid.ColumnSpan="2" Margin="65,0,0,0" HorizontalAlignment="Left" Width="196"/>
+
+            <!-- Row 3: game title -->
+            <TextBlock
+                Grid.Row="2"
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Margin="0,6,5,0"
+                Text="{Binding ViewModel.GameName}"
+                TextWrapping="WrapWithOverflow"/>
+
+            <!-- Row 4: unlock actions -->
+            <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,6,5,0">
+                <ui:Button
+                    x:Name="UnlockAllButton"
+                    IsEnabled="{Binding ViewModel.IsUnlockAllEnabled}"
+                    Padding="10,5,8,5"
+                    Content="Unlock All"
+                    Command="{Binding ViewModel.UnlockAllCommand}"
+                />
+                <ui:Button
+                    x:Name="AutoUnlockBtn"
+                    Padding="10,5,8,5"
+                    Margin="8,0,0,0"
+                    Content="Auto-Unlock"
+                    Click="AutoUnlockBtn_Click"
+                />
+            </StackPanel>
+
+            <!-- Row 5: spoofer status (wraps, so no truncation) -->
+            <TextBlock
+                Grid.Row="4"
+                Grid.Column="0"
+                Grid.ColumnSpan="3"
+                Margin="0,6,5,0"
+                Text="{Binding ViewModel.GameInfo}"
+                TextWrapping="WrapWithOverflow"/>
         </Grid>
         <DataGrid Grid.Row="1"  
                   VerticalScrollBarVisibility="Visible" 
