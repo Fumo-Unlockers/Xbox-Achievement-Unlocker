@@ -272,6 +272,9 @@ namespace XAU.ViewModels.Pages
             string xuid = HomeViewModel.XUIDOnly;
             bool attemptedAuthRecovery = false;
             int seconds = 300;
+            // True elapsed run time for the status timer; `seconds` is the heartbeat counter
+            // and resets to 0 at every heartbeat, which would restart the displayed timer.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 while (IsAutoRun(run) && !SpoofingUpdate)
