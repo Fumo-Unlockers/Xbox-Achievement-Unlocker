@@ -489,6 +489,10 @@ namespace XAU.ViewModels.Pages
             CheckForEventUpdates();
             CheckForXboxGamesDatabaseUpdate();
             LoadSettings();
+            // Every support trace should carry the environment: app build, installed Xbox app
+            // build and OS, so token-shape behaviour can be correlated with the user's setup.
+            string appVersion = XboxAppVersion();
+            DiagLog.Write($"[STARTUP] tool {ToolVersion}; xbox app {(string.IsNullOrEmpty(appVersion) ? "not running/unknown" : appVersion)}; os {Environment.OSVersion.VersionString}");
             // OAuth-only: OAuthLogin() restores the saved session silently and only opens the
             // interactive login when there is no valid saved session. The memory-scanner fallback
             // that used to serve OAuthLogin=false users is gone, so there is no token without it.
@@ -542,6 +546,33 @@ namespace XAU.ViewModels.Pages
                     return proc.Id;
             }
             return 0;
+        }
+
+        /// <summary>
+        /// File version of the installed/running Xbox app, read from its process's exe. Logged
+        /// next to spoof/token diagnostics so version-specific behaviours (token shapes, 403
+        /// gating) can be correlated with the user's app build in a support trace. Returns an
+        /// empty string when the app is not running or the path cannot be read.
+        /// </summary>
+        public static string XboxAppVersion()
+        {
+            try
+            {
+                foreach (var name in new[] { ProcessNames.XboxPcApp, ProcessNames.XboxPcAppFt })
+                {
+                    foreach (var proc in Process.GetProcessesByName(name))
+                    {
+                        string? exePath;
+                        try { exePath = proc.MainModule?.FileName; }
+                        finally { proc.Dispose(); }
+                        if (string.IsNullOrEmpty(exePath))
+                            continue;
+                        return FileVersionInfo.GetVersionInfo(exePath).FileVersion ?? "";
+                    }
+                }
+            }
+            catch { }
+            return "";
         }
 
         public void XauthWorker_DoWork(object sender, DoWorkEventArgs e)
@@ -1893,7 +1924,6 @@ namespace XAU.ViewModels.Pages
             Settings.EnableDiagnosticsLog = settings.EnableDiagnosticsLog;
             DiagLog.Enabled = Settings.EnableDiagnosticsLog;
             Settings.AutoGrabEventsToken = settings.AutoGrabEventsToken;
-            Settings.SelfElevateEnabled = settings.SelfElevateEnabled;
             Settings.CachedEventsToken = settings.CachedEventsToken;
             Settings.EventsTokenObtainedAt = settings.EventsTokenObtainedAt;
             Settings.EventsUserHash = settings.EventsUserHash;

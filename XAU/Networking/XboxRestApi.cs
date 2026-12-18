@@ -421,6 +421,11 @@ public class XboxRestAPI
             return null;
         }
 
+        // Record the app build next to the capture so a support trace shows which Xbox app
+        // version produced (or failed to produce) usable tokens.
+        string appVersion = HomeViewModel.XboxAppVersion();
+        DiagLog.Write($"[SPOOF] Xbox app version: {(string.IsNullOrEmpty(appVersion) ? "unknown" : appVersion)}");
+
         // The Xbox app heartbeats every few minutes; a single 30s window often misses
         // its traffic, so retry the capture until candidates appear (bounded).
         var candidates = new List<string>();

@@ -12,10 +12,6 @@ public class XAUSettings
     public bool PrivacyMode { get; set; }
     public bool OAuthLogin { get; set; }
     public bool AutoGrabEventsToken { get; set; }
-    // When set, XAU relaunches itself elevated at startup (UAC prompt) so features that need
-    // admin -- e.g. the ETW capture fallback in the presence spoofer -- work without the user
-    // manually running the app as administrator.
-    public bool SelfElevateEnabled { get; set; }
     // Account and stat diagnostics are opt-in. Explicitly enabled settings remain enabled.
     public bool EnableDiagnosticsLog { get; set; } = false;
     public string? CachedEventsToken { get; set; }

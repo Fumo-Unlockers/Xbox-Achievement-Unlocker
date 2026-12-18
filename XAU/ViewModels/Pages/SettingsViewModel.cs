@@ -38,7 +38,6 @@ namespace XAU.ViewModels.Pages
         [ObservableProperty] private bool _privacyMode;
         [ObservableProperty] private bool _oAuthLogin;
         [ObservableProperty] private bool _autoGrabEventsToken;
-        [ObservableProperty] private bool _selfElevateEnabled;
         [ObservableProperty] private bool _enableDiagnosticsLog;
         [ObservableProperty] private string _xauth;
 
@@ -71,7 +70,6 @@ namespace XAU.ViewModels.Pages
                     PrivacyMode = PrivacyMode,
                     OAuthLogin = OAuthLogin,
                     AutoGrabEventsToken = AutoGrabEventsToken,
-                    SelfElevateEnabled = SelfElevateEnabled,
                     EnableDiagnosticsLog = EnableDiagnosticsLog,
                     // The events token and provenance are not settings-page fields. Copy them only
                     // after acquiring the same lock used by PersistEventsToken so saves cannot
@@ -210,7 +208,6 @@ namespace XAU.ViewModels.Pages
             Xauth = HomeViewModel.XAUTH;
             OAuthLogin = HomeViewModel.Settings.OAuthLogin;
             AutoGrabEventsToken = HomeViewModel.Settings.AutoGrabEventsToken;
-            SelfElevateEnabled = HomeViewModel.Settings.SelfElevateEnabled;
             EnableDiagnosticsLog = HomeViewModel.Settings.EnableDiagnosticsLog;
         }
 

@@ -1,9 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Newtonsoft.Json;
-using System.Diagnostics;
-using System.IO;
-using System.Security.Principal;
 using Wpf.Ui.Contracts;
 using Wpf.Ui.Services;
 using XAU.Services;
@@ -54,72 +50,8 @@ public partial class App
 
     private void OnStartup(object sender, StartupEventArgs e)
     {
-        TrySelfElevate(e.Args);
         Host.Start();
         SetupExceptionHandling();
-    }
-
-    /// <summary>
-    /// Relaunches the app elevated (UAC prompt) when the user enabled the self-elevate setting
-    /// and the current process is not already running as administrator. The "--elevated" marker
-    /// argument stops the relaunched child from relaunching again. If the user declines the UAC
-    /// prompt the app continues unelevated instead of exiting.
-    /// </summary>
-    private void TrySelfElevate(string[] args)
-    {
-        try
-        {
-            if (args.Contains("--elevated"))
-                return;
-            bool alreadyElevated = new WindowsPrincipal(WindowsIdentity.GetCurrent())
-                .IsInRole(WindowsBuiltInRole.Administrator);
-            if (alreadyElevated)
-                return;
-
-            bool selfElevate = false;
-            string settingsPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU", "settings.json");
-            if (File.Exists(settingsPath))
-            {
-                try
-                {
-                    selfElevate = JsonConvert.DeserializeObject<XAUSettings>(File.ReadAllText(settingsPath))
-                        ?.SelfElevateEnabled == true;
-                }
-                catch
-                {
-                    // Unreadable settings must not block startup; run unelevated.
-                }
-            }
-            if (!selfElevate)
-                return;
-
-            string? exePath = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(exePath))
-                return;
-
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = exePath,
-                UseShellExecute = true,
-                Verb = "runas",
-                Arguments = "--elevated",
-                WorkingDirectory = AppContext.BaseDirectory
-            };
-            if (Process.Start(startInfo) != null)
-            {
-                // The elevated child owns the UI now; exit this process quietly.
-                Environment.Exit(0);
-            }
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            // UAC prompt declined or elevation unavailable: keep running unelevated.
-        }
-        catch (Exception)
-        {
-            // Any other failure must not prevent the app from starting unelevated.
-        }
     }
 
     private async void OnExit(object sender, ExitEventArgs e)

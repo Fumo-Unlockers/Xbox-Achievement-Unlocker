@@ -222,27 +222,6 @@
                     <ui:TextBlock
                         Grid.Row="0"
                         FontTypography="Body"
-                        Text="Always Run as Administrator"
-                        TextWrapping="WrapWithOverflow" />
-                    <ui:TextBlock
-                        Grid.Row="1"
-                        Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Relaunch XAU elevated at startup (UAC prompt) so admin-only features work without manually running it as administrator."
-                        TextWrapping="WrapWithOverflow" />
-                </Grid>
-            </ui:CardControl.Header>
-            <ui:ToggleSwitch Command="{Binding ViewModel.SaveSettingsCommand}" IsChecked="{Binding ViewModel.SelfElevateEnabled, Mode=TwoWay}" />
-        </ui:CardControl>
-        <ui:CardControl Margin="4,2">
-            <ui:CardControl.Header>
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <ui:TextBlock
-                        Grid.Row="0"
-                        FontTypography="Body"
                         Text="Diagnostics Log"
                         TextWrapping="WrapWithOverflow" />
                     <ui:TextBlock
