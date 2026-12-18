@@ -286,7 +286,10 @@ namespace XAU.ViewModels.Pages
                         seconds = 0;
                         try
                         {
-                            await _xboxRestAPI.Value.SendHeartbeatAsync(xuid, titleId, run.Token)
+                            // The heartbeat can block for minutes inside the ETW capture fallback;
+                            // surface that in the achievements page status so it never looks frozen.
+                            await _xboxRestAPI.Value.SendHeartbeatAsync(xuid, titleId, run.Token,
+                                p => GameInfo = $"Auto Spoofing - {p}")
                                 .WaitAsync(run.Token);
                             if (attemptedAuthRecovery && IsAutoRun(run))
                                 GameInfo = "Auto Spoofing";

@@ -373,7 +373,7 @@ public class XboxRestAPI
         }
     }
 
-    public async Task SendHeartbeatAsync(string xuid, string spoofedTitleId, CancellationToken cancellationToken = default)
+    public async Task SendHeartbeatAsync(string xuid, string spoofedTitleId, CancellationToken cancellationToken = default, Action<string>? progress = null)
     {
         if (string.IsNullOrWhiteSpace(xuid) || string.IsNullOrWhiteSpace(spoofedTitleId))
         {
@@ -395,7 +395,7 @@ public class XboxRestAPI
         // Presence/heartbeat requires the title/device claim set only the store app's
         // own token carries. Capture-shaped fallback: trace the Xbox app's own HTTPS
         // traffic via ETW (no ReadProcessMemory) and referee the captured tokens.
-        string? appToken = await TryGetEtwSpoofTokenAsync(xuid, spoofedTitleId, cancellationToken);
+        string? appToken = await TryGetEtwSpoofTokenAsync(xuid, spoofedTitleId, cancellationToken, progress);
         if (appToken == null)
         {
             // Clean failure state (option 3): say exactly what is missing instead of retrying.
@@ -413,11 +413,19 @@ public class XboxRestAPI
     /// captured token candidate against the profile API. Returns the first candidate
     /// that authenticates, is not the OAuth token itself, and passes the spoof chain.
     /// </summary>
-    private async Task<string?> TryGetEtwSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct)
+    // Test seam: the ETW capture fallback shells out to netsh and waits on real 30s capture
+    // windows, so unit tests disable it and a 403 heartbeat surfaces immediately no matter
+    // whether an Xbox app happens to be running on the machine running the tests.
+    internal static bool EtwFallbackEnabled = true;
+
+    private async Task<string?> TryGetEtwSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct, Action<string>? progress = null)
     {
+        if (!EtwFallbackEnabled)
+            return null;
         if (!IsXboxAppRunning())
         {
             DiagLog.Write("[SPOOF] Xbox app is not running; ETW capture skipped");
+            progress?.Invoke("Xbox app not running");
             return null;
         }
 
@@ -432,6 +440,9 @@ public class XboxRestAPI
         var candidates = new List<string>();
         for (int attempt = 1; attempt <= 3 && candidates.Count == 0; attempt++)
         {
+            // Each capture window is 30s; surface the state so spoof timers/status text keep
+            // updating instead of appearing frozen while the heartbeat waits on the capture.
+            progress?.Invoke($"capturing Xbox app token (attempt {attempt}/3)...");
             candidates = await Task.Run(() => XAU.Util.Etw.EtwTokenCapture.CaptureCandidates(30), ct);
             DiagLog.Write($"[SPOOF] ETW capture attempt {attempt}: {candidates.Count} token candidate(s)");
         }
