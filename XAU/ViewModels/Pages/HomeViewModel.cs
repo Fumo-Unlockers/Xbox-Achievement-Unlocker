@@ -489,10 +489,7 @@ namespace XAU.ViewModels.Pages
             CheckForEventUpdates();
             CheckForXboxGamesDatabaseUpdate();
             LoadSettings();
-            // Every support trace should carry the environment: app build, installed Xbox app
-            // build and OS, so token-shape behaviour can be correlated with the user's setup.
-            string appVersion = XboxAppVersion();
-            DiagLog.Write($"[STARTUP] tool {ToolVersion}; xbox app {(string.IsNullOrEmpty(appVersion) ? "not running/unknown" : appVersion)}; os {Environment.OSVersion.VersionString}");
+            LogStartupEnvironment();
             // OAuth-only: OAuthLogin() restores the saved session silently and only opens the
             // interactive login when there is no valid saved session. The memory-scanner fallback
             // that used to serve OAuthLogin=false users is gone, so there is no token without it.
@@ -573,6 +570,92 @@ namespace XAU.ViewModels.Pages
             }
             catch { }
             return "";
+        }
+
+        private static string? _xboxAppStoreVersionCache;
+
+        /// <summary>
+        /// Store package version of the Xbox app (Get-AppxPackage), which can differ from the
+        /// exe file version. Shells out to PowerShell once and caches the answer; safe to call
+        /// repeatedly. "not installed" / "unknown" on failure -- never an exception.
+        /// </summary>
+        public static async Task<string> QueryXboxAppStoreVersionAsync()
+        {
+            if (_xboxAppStoreVersionCache != null)
+                return _xboxAppStoreVersionCache;
+            try
+            {
+                var startInfo = new ProcessStartInfo(
+                    "powershell",
+                    "-NoProfile -NonInteractive -Command (Get-AppxPackage Microsoft.GamingApp -ErrorAction SilentlyContinue).Version")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+                using var process = Process.Start(startInfo);
+                if (process != null)
+                {
+                    string output = await process.StandardOutput.ReadToEndAsync();
+                    if (!process.WaitForExit(15000))
+                        process.Kill();
+                    string version = output.Trim();
+                    _xboxAppStoreVersionCache = string.IsNullOrEmpty(version) ? "not installed" : version;
+                }
+                else
+                {
+                    _xboxAppStoreVersionCache = "unknown";
+                }
+            }
+            catch
+            {
+                _xboxAppStoreVersionCache = "unknown";
+            }
+            return _xboxAppStoreVersionCache;
+        }
+
+        /// <summary>
+        /// Cache peek for contexts that must not spawn PowerShell (e.g. the error dialog):
+        /// returns the already-queried Store package version, or null when the background
+        /// startup query has not completed yet.
+        /// </summary>
+        public static string? PeekXboxAppStoreVersion() => _xboxAppStoreVersionCache;
+
+        /// <summary>
+        /// Writes the support-trace environment block to the diagnostics log: tool and assembly
+        /// versions, .NET runtime, OS build, elevation, process bitness, install path, and the
+        /// running Xbox app's exe version (Store package version follows asynchronously). No
+        /// account data is included -- versions and paths only.
+        /// </summary>
+        private void LogStartupEnvironment()
+        {
+            try
+            {
+                string assemblyVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "";
+                bool elevated = false;
+                try
+                {
+                    elevated = new System.Security.Principal.WindowsPrincipal(
+                        System.Security.Principal.WindowsIdentity.GetCurrent())
+                        .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+                }
+                catch { }
+
+                string appVersion = XboxAppVersion();
+                DiagLog.Write($"[STARTUP] tool {ToolVersion}; assembly {assemblyVersion}; .net {Environment.Version}; " +
+                    $"os {Environment.OSVersion.VersionString}; admin {elevated}; x64 {Environment.Is64BitProcess}; " +
+                    $"path {Environment.ProcessPath}");
+                DiagLog.Write($"[STARTUP] xbox app exe: {(string.IsNullOrEmpty(appVersion) ? "not running" : appVersion)}");
+                _ = Task.Run(async () =>
+                {
+                    string storeVersion = await QueryXboxAppStoreVersionAsync();
+                    DiagLog.Write($"[STARTUP] xbox app store package: {storeVersion}");
+                });
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Write($"[STARTUP] environment log failed: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         public void XauthWorker_DoWork(object sender, DoWorkEventArgs e)
