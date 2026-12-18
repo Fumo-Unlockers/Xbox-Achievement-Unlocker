@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
+using XAU.Services.Spoofer;
 using XAU.Util.Diagnostics;
 using XAU.Util.Logging;
 using Newtonsoft.Json;
@@ -389,19 +390,20 @@ public class XboxRestAPI
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
         {
-            DiagLog.Write("[SPOOF] presence rejected the OAuth token (403); trying ETW-captured Xbox app token");
+            DiagLog.Write("[SPOOF] presence rejected the OAuth token (403); trying the Gaming Services cache token");
         }
 
         // Presence/heartbeat requires the title/device claim set only the store app's
-        // own token carries. Capture-shaped fallback: trace the Xbox app's own HTTPS
-        // traffic via ETW (no ReadProcessMemory) and referee the captured tokens.
-        string? appToken = await TryGetEtwSpoofTokenAsync(xuid, spoofedTitleId, cancellationToken, progress);
+        // own token carries. Primary source: the Gaming Services auth cache on disk --
+        // the same store-app token class, with its own expiry, no ETW windows needed.
+        // Last-resort fallback: the ETW capture over the Xbox app's traffic.
+        string? appToken = await TryGetSpoofTokenAsync(xuid, spoofedTitleId, cancellationToken, progress);
         if (appToken == null)
         {
             // Clean failure state (option 3): say exactly what is missing instead of retrying.
-            DiagLog.Write("[SPOOF] ETW capture produced no usable Xbox app token; spoofer requires the Xbox app running and signed in");
+            DiagLog.Write("[SPOOF] no usable store-app token (Gaming Services cache empty for this account and ETW capture found nothing); spoofer requires the Xbox app running and signed in");
             throw new HttpRequestException(
-                "Presence spoofing requires the Xbox app (running and signed in); no app token was found via ETW capture.",
+                "Presence spoofing requires the Xbox app (running and signed in); no store-app token was available.",
                 null, HttpStatusCode.Forbidden);
         }
 
@@ -417,6 +419,31 @@ public class XboxRestAPI
     // windows, so unit tests disable it and a 403 heartbeat surfaces immediately no matter
     // whether an Xbox app happens to be running on the machine running the tests.
     internal static bool EtwFallbackEnabled = true;
+
+    /// <summary>
+    /// Resolves a presence-capable store-app token: the Gaming Services auth cache first
+    /// (disk read, instant, carries its own expiry), then the ETW capture as a last resort
+    /// when the cache holds nothing usable for this account.
+    /// </summary>
+    private async Task<string?> TryGetSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct, Action<string>? progress = null)
+    {
+        var cached = await Task.Run(() => GamingServicesTokenSource.GetSpoofToken(xuid, progress), ct);
+        if (cached != null)
+        {
+            try
+            {
+                await RunSpoofChainAsync(cached.AuthorizationHeader, xuid, spoofedTitleId, ct);
+                DiagLog.Write("[SPOOF] Gaming Services cache token accepted by presence");
+                return cached.AuthorizationHeader;
+            }
+            catch (HttpRequestException)
+            {
+                // Cache token authenticates but presence rejects it; fall through to ETW.
+                DiagLog.Write("[SPOOF] Gaming Services cache token rejected by presence; falling back to ETW capture");
+            }
+        }
+        return await TryGetEtwSpoofTokenAsync(xuid, spoofedTitleId, ct, progress);
+    }
 
     private async Task<string?> TryGetEtwSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct, Action<string>? progress = null)
     {
