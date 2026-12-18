@@ -241,7 +241,9 @@ namespace XAU.Services.Spoofer
                 }
 
                 DiagLog.Write($"[EVENTS] events token minted from Gaming Services cache (expires {expiresAt:u})");
-                return new CachedToken($"XBL3.0 x={uhs};{eventToken}", xuid, expiresAt);
+                // The telemetry tickets header and IsEventsTokenValid expect the ticket form
+                // "x:XBL3.0 x=<uhs>;<token>" (the shape Solitaire's ETW capture used to yield).
+                return new CachedToken($"x:XBL3.0 x={uhs};{eventToken}", xuid, expiresAt);
             }
             return null;
         }

@@ -299,7 +299,12 @@ namespace XAU.ViewModels.Pages
                 if (response.Timestamp > EventsTimestamp && response.DataVersion == EventsVersion)
                 {
                     _snackbarService.Show("Downloading Events Update...", "Please wait", ControlAppearance.Info, new SymbolIcon(SymbolRegular.Checkmark24), _snackbarDuration);
+                    DiagLog.Write($"[EVENTS] update check: local ts={EventsTimestamp} < remote ts={response.Timestamp}; downloading");
                     UpdateEvents();
+                }
+                else
+                {
+                    DiagLog.Write($"[EVENTS] update check: local ts={EventsTimestamp}, remote ts={response.Timestamp}, remote version={response.DataVersion} (local {EventsVersion}) -- no download");
                 }
             }
             catch (Exception ex)
@@ -332,42 +337,54 @@ namespace XAU.ViewModels.Pages
 
         private async void UpdateEvents()
         {
-            string XAUPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU");
-            string backupFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "XAU", "Events", "Backup");
-            Directory.CreateDirectory(backupFolderPath);
-            string eventsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "XAU", "Events");
-            string[] eventFiles = Directory.GetFiles(eventsFolderPath);
-            string[] backupFiles = Directory.GetFiles(backupFolderPath);
+            try
+            {
+                string XAUPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU");
+                string backupFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    "XAU", "Events", "Backup");
+                Directory.CreateDirectory(backupFolderPath);
+                string eventsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    "XAU", "Events");
+                string[] eventFiles = Directory.GetFiles(eventsFolderPath);
+                string[] backupFiles = Directory.GetFiles(backupFolderPath);
 
-            foreach (string file in backupFiles)
-            {
-                File.Delete(file);
-            }
-            foreach (string eventFile in eventFiles)
-            {
-                string fileName = Path.GetFileName(eventFile);
-                string destinationPath = Path.Combine(backupFolderPath, fileName);
-                File.Move(eventFile, destinationPath, true);
-            }
+                foreach (string file in backupFiles)
+                {
+                    File.Delete(file);
+                }
+                foreach (string eventFile in eventFiles)
+                {
+                    string fileName = Path.GetFileName(eventFile);
+                    string destinationPath = Path.Combine(backupFolderPath, fileName);
+                    File.Move(eventFile, destinationPath, true);
+                }
 
-            string zipFilePath = Path.Combine(XAUPath, "Events.zip");
-            string extractPath = XAUPath;
+                string zipFilePath = Path.Combine(XAUPath, "Events.zip");
+                string extractPath = XAUPath;
 
-            using (var client = new FileDownloader())
-            {
-                await client.DownloadFileAsync(EventsUrls.Zip, zipFilePath);
+                using (var client = new FileDownloader())
+                {
+                    await client.DownloadFileAsync(EventsUrls.Zip, zipFilePath);
+                }
+                DiagLog.Write($"[EVENTS] update: Events.zip downloaded ({new FileInfo(zipFilePath).Length} bytes); extracting");
+                ZipFile.ExtractToDirectory(zipFilePath, extractPath, overwriteFiles: true);
+                File.Delete(zipFilePath);
+                //download and place meta.json in the events folder
+                string MetaFilePath = Path.Combine(eventsFolderPath, "meta.json");
+                using (var client = new FileDownloader())
+                {
+                    await client.DownloadFileAsync(EventsUrls.MetaUrl, MetaFilePath);
+                }
+                DiagLog.Write("[EVENTS] update complete: Events data + meta.json written");
+                _snackbarService.Show("Events Update Complete", "Events have been updated to the latest version.", ControlAppearance.Success, new SymbolIcon(SymbolRegular.Checkmark24), _snackbarDuration);
             }
-            ZipFile.ExtractToDirectory(zipFilePath, extractPath);
-            File.Delete(zipFilePath);
-            //download and place meta.json in the events folder
-            string MetaFilePath = Path.Combine(eventsFolderPath, "meta.json");
-            using (var client = new FileDownloader())
+            catch (Exception ex)
             {
-                await client.DownloadFileAsync(EventsUrls.MetaUrl, MetaFilePath);
+                // async void: without this handler a failed events download crashes the app
+                // (it used to surface as the global error dialog on every launch).
+                DiagLog.Write($"[EVENTS] update FAILED: {ex.GetType().Name}: {ex.Message}");
+                _snackbarService.Show("Events Update Failed", $"{ex.GetType().Name}: {ex.Message}", ControlAppearance.Danger, new SymbolIcon(SymbolRegular.ErrorCircle24), _snackbarDuration);
             }
-            _snackbarService.Show("Events Update Complete", "Events have been updated to the latest version.", ControlAppearance.Success, new SymbolIcon(SymbolRegular.Checkmark24), _snackbarDuration);
         }
 
         private async void CheckForXboxGamesDatabaseUpdate()
@@ -1188,7 +1205,7 @@ namespace XAU.ViewModels.Pages
                 traceRunning = true;
                 if (!alreadyRunning)
                 {
-                    SetEventsCaptureStatus("Launching Solitaire...");
+                    SetEventsCaptureStatus("Preparing token capture...");
                     var p = new Process
                     {
                         StartInfo = new ProcessStartInfo
@@ -1204,7 +1221,7 @@ namespace XAU.ViewModels.Pages
                             return null;
                     if (Process.GetProcessesByName(ProcessNames.Solitaire).Length == 0)
                     {
-                        SetEventsCaptureStatus("Solitaire never appeared after 15s");
+                        SetEventsCaptureStatus("Token capture window did not start");
                         return null;
                     }
                 }
@@ -1214,7 +1231,7 @@ namespace XAU.ViewModels.Pages
                 // for a startup burst that often fired before the trace was up.)
                 for (int remaining = EventsCaptureSeconds; remaining > 0; remaining--)
                 {
-                    SetEventsCaptureStatus($"PLAY SOLITAIRE NOW - flip cards! {remaining}s...");
+                    SetEventsCaptureStatus($"Capturing in progress - open the Xbox app if this persists ({remaining}s)...");
                     if (cancellationToken.WaitHandle.WaitOne(1000))
                         return null;
                 }
@@ -1248,7 +1265,7 @@ namespace XAU.ViewModels.Pages
                     if (cancellationToken.WaitHandle.WaitOne(3000))
                         break;
                 }
-                SetEventsCaptureStatus("No token found - play Solitaire during capture and retry.");
+                SetEventsCaptureStatus("No token found - play a game during capture and retry.");
                 return null;
             }
             catch (OperationCanceledException)
