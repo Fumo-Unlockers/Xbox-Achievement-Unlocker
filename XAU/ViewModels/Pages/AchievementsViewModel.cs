@@ -272,6 +272,9 @@ namespace XAU.ViewModels.Pages
             string xuid = HomeViewModel.XUIDOnly;
             bool attemptedAuthRecovery = false;
             int seconds = 300;
+            // True elapsed run time for the status timer; `seconds` is the heartbeat counter
+            // and resets to 0 at every heartbeat, which would restart the displayed timer.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 while (IsAutoRun(run) && !SpoofingUpdate)
@@ -286,7 +289,12 @@ namespace XAU.ViewModels.Pages
                         seconds = 0;
                         try
                         {
-                            await _xboxRestAPI.Value.SendHeartbeatAsync(xuid, titleId, run.Token)
+                            // The heartbeat can block for minutes inside the ETW capture fallback;
+                            // surface that in the achievements page status so it never looks frozen.
+                            // The display uses the STOPWATCH (true run time) -- `seconds` resets
+                            // every heartbeat and would make the timer restart every 5 minutes.
+                            await _xboxRestAPI.Value.SendHeartbeatAsync(xuid, titleId, run.Token,
+                                p => GameInfo = $"Auto Spoofing - {watch.Elapsed:hh\\:mm\\:ss} - {p}")
                                 .WaitAsync(run.Token);
                             if (attemptedAuthRecovery && IsAutoRun(run))
                                 GameInfo = "Auto Spoofing";
@@ -348,6 +356,10 @@ namespace XAU.ViewModels.Pages
                     }
                     if (!IsAutoRun(run) || SpoofingUpdate)
                         break;
+                    // Elapsed timer in the achievements-page status: the user can see the spoof is
+                    // actually alive between heartbeats instead of a static label. True run time
+                    // (the stopwatch), NOT `seconds` -- that resets to 0 at every heartbeat.
+                    GameInfo = $"Auto Spoofing - {watch.Elapsed:hh\\:mm\\:ss}";
                     await AutoSpoofDelayAsync(TimeSpan.FromSeconds(1), run.Token);
                     seconds++;
                 }

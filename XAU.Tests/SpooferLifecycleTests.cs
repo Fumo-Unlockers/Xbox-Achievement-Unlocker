@@ -10,6 +10,10 @@ public class SpooferLifecycleTests : IDisposable
 {
     public SpooferLifecycleTests()
     {
+        // The ETW capture fallback must never run inside tests: it shells out to netsh and
+        // waits on real capture windows whenever an Xbox app happens to be running locally,
+        // which would blow every heartbeat timeout.
+        XboxRestAPI.EtwFallbackEnabled = false;
         HomeViewModel.XUIDOnly = "synthetic-xuid";
         HomeViewModel.XAUTH = "";
         HomeViewModel.XAUTHTested = false;

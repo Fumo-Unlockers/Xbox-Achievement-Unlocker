@@ -472,7 +472,11 @@ namespace XAU.ViewModels.Pages
                         try
                         {
                             // Cancel transport and loop; a request already sent may still land.
-                            await _xboxRestAPI.Value.SendHeartbeatAsync(xuid, titleId, run.Token)
+                            // The heartbeat can block for minutes inside the ETW capture fallback
+                            // (up to 3 x 30s windows), so feed progress into the status text --
+                            // otherwise the "Spoofing ... For:" counter looks frozen during it.
+                            await _xboxRestAPI.Value.SendHeartbeatAsync(xuid, titleId, run.Token,
+                                p => SpoofingText = $"Spoofing {titleName} For: {watch.Elapsed:hh\\:mm\\:ss} - {p}")
                                 .WaitAsync(run.Token);
                             if (!IsCurrentRun(run))
                                 break;
