@@ -187,8 +187,11 @@ namespace XAU.Services.Spoofer
             if (string.IsNullOrWhiteSpace(xuid))
                 return null;
 
+            // User tokens carry NO xid claim (DisplayClaims/xid is empty on Utokens), so the
+            // account match is verified through the xboxlive.com identity exchange below --
+            // not by filtering on the record's display claims.
             var userTokens = DecryptRecords(progress)
-                .Where(r => r.IdentityType == "Utoken" && r.RelyingParty == AuthUserRelyingParty && r.Xid == xuid)
+                .Where(r => r.IdentityType == "Utoken" && r.RelyingParty == AuthUserRelyingParty)
                 .Where(r => r.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(2))
                 .OrderByDescending(r => r.ExpiresAt)
                 .ToList();
