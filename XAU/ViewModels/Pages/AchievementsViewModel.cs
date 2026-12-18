@@ -288,8 +288,10 @@ namespace XAU.ViewModels.Pages
                         {
                             // The heartbeat can block for minutes inside the ETW capture fallback;
                             // surface that in the achievements page status so it never looks frozen.
+                            // The display uses the STOPWATCH (true run time) -- `seconds` resets
+                            // every heartbeat and would make the timer restart every 5 minutes.
                             await _xboxRestAPI.Value.SendHeartbeatAsync(xuid, titleId, run.Token,
-                                p => GameInfo = $"Auto Spoofing - {TimeSpan.FromSeconds(seconds):hh\\:mm\\:ss} - {p}")
+                                p => GameInfo = $"Auto Spoofing - {watch.Elapsed:hh\\:mm\\:ss} - {p}")
                                 .WaitAsync(run.Token);
                             if (attemptedAuthRecovery && IsAutoRun(run))
                                 GameInfo = "Auto Spoofing";
@@ -352,8 +354,9 @@ namespace XAU.ViewModels.Pages
                     if (!IsAutoRun(run) || SpoofingUpdate)
                         break;
                     // Elapsed timer in the achievements-page status: the user can see the spoof is
-                    // actually alive between heartbeats instead of a static label.
-                    GameInfo = $"Auto Spoofing - {TimeSpan.FromSeconds(seconds):hh\\:mm\\:ss}";
+                    // actually alive between heartbeats instead of a static label. True run time
+                    // (the stopwatch), NOT `seconds` -- that resets to 0 at every heartbeat.
+                    GameInfo = $"Auto Spoofing - {watch.Elapsed:hh\\:mm\\:ss}";
                     await AutoSpoofDelayAsync(TimeSpan.FromSeconds(1), run.Token);
                     seconds++;
                 }
