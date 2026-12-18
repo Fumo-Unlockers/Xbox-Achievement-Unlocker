@@ -34,21 +34,19 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Label
                 Grid.Row="0"
                 Grid.Column="0"
-                Margin="0,0,54,0"
                 Content="TitleID Override"
                 VerticalAlignment="Center"
                 HorizontalAlignment="Center"/>
             <Label
                 Grid.Row="0"
                 Grid.Column="1"
-                Margin="00,0,44,0"
                 Content="Search"
                 VerticalAlignment="Center"
                 HorizontalAlignment="Center"/>
