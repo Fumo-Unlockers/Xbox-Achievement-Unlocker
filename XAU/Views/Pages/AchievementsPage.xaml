@@ -95,6 +95,16 @@
                 TextAlignment="Right"
                 VerticalAlignment="Center"
                 TextWrapping="WrapWithOverflow"/>
+            <!-- Left, row 2: spoofer status under the TitleID input -->
+            <TextBlock
+                Grid.Row="1"
+                Grid.Column="0"
+                Margin="0,6,0,0"
+                Text="{Binding ViewModel.GameInfo}"
+                TextWrapping="WrapWithOverflow"
+                VerticalAlignment="Center"/>
+
+            <!-- Right, row 2: unlock actions -->
             <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
                 <ui:Button
                     x:Name="UnlockAllButton"
@@ -111,13 +121,6 @@
                     Click="AutoUnlockBtn_Click"
                 />
             </StackPanel>
-            <TextBlock
-                Grid.Row="2"
-                Grid.Column="1"
-                Margin="16,6,0,0"
-                Text="{Binding ViewModel.GameInfo}"
-                TextAlignment="Right"
-                TextWrapping="WrapWithOverflow"/>
         </Grid>
         <DataGrid Grid.Row="1"  
                   VerticalScrollBarVisibility="Visible" 
