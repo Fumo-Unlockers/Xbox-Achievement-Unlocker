@@ -99,10 +99,10 @@
                 VerticalAlignment="Center"
                 HorizontalAlignment="Center"/>
 
-            <Label 
-                Grid.Row="0" 
-                Grid.Column="3"
-                Margin="-226,0,10,0"
+            <Label
+                Grid.Row="0"
+                Grid.Column="2"
+                Margin="10,0,10,0"
                 Content="{Binding ViewModel.GameInfo}"
                 VerticalAlignment="Center"
                 HorizontalAlignment="Center"/>

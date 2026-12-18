@@ -485,6 +485,7 @@ namespace XAU.ViewModels.Pages
                 // while the old memory-scanner path (removed) used to fetch a token.
                 _ = OAuthLogin();
             }
+            ResetStaleDocumentsForVersionChange();
             CheckForEventUpdates();
             CheckForXboxGamesDatabaseUpdate();
             LoadSettings();
@@ -1758,6 +1759,91 @@ namespace XAU.ViewModels.Pages
         }
         #endregion
 
+        /// <summary>
+        /// Resets stale Documents\XAU artifacts when the app version changed since the last run.
+        /// Runs BEFORE the events/database update checks so their missing state files (meta.json,
+        /// xbox_games_sha.txt) make those checks immediately re-download fresh data. Regenerable
+        /// caches and logs (events data, title-search database, debug logs) are deleted;
+        /// settings.json's other fields and auth.json are NEVER touched -- deleting auth.json
+        /// would force every user through an interactive login after each update. The stored
+        /// ToolVersion is updated so the reset only happens once per release.
+        /// </summary>
+        private void ResetStaleDocumentsForVersionChange()
+        {
+            try
+            {
+                string currentVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "";
+                if (string.IsNullOrEmpty(currentVersion))
+                    return;
+
+                // Settings are not loaded yet, so read the stored version straight from the file.
+                string? storedVersion = null;
+                if (File.Exists(SettingsFilePath))
+                {
+                    try
+                    {
+                        storedVersion = JsonConvert.DeserializeObject<XAUSettings>(File.ReadAllText(SettingsFilePath))?.ToolVersion;
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagLog.Write($"[RESET] could not read stored ToolVersion: {ex.GetType().Name}: {ex.Message}");
+                    }
+                }
+                if (storedVersion == currentVersion)
+                    return;
+
+                string xauPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU");
+                var stalePaths = new List<string>
+                {
+                    Path.Combine(xauPath, "events_debug.log"),
+                    Path.Combine(xauPath, "Events.zip"),
+                    Path.Combine(xauPath, "Events"),
+                    Path.Combine(xauPath, "TitleSearch"),
+                };
+
+                foreach (string stalePath in stalePaths)
+                {
+                    try
+                    {
+                        if (Directory.Exists(stalePath))
+                            Directory.Delete(stalePath, recursive: true);
+                        else if (File.Exists(stalePath))
+                            File.Delete(stalePath);
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagLog.Write($"[RESET] could not remove {Path.GetFileName(stalePath)}: {ex.GetType().Name}: {ex.Message}");
+                    }
+                }
+
+                // Stamp the new version into settings.json (preserving every other field) so the
+                // reset fires only once per release, and mirror it into the live Settings object.
+                if (File.Exists(SettingsFilePath))
+                {
+                    lock (SettingsWriteLock)
+                    {
+                        XAUSettings? stored = null;
+                        try
+                        {
+                            stored = JsonConvert.DeserializeObject<XAUSettings>(File.ReadAllText(SettingsFilePath));
+                        }
+                        catch { }
+                        if (stored != null)
+                        {
+                            stored.ToolVersion = currentVersion;
+                            File.WriteAllText(SettingsFilePath, JsonConvert.SerializeObject(stored));
+                        }
+                    }
+                }
+                Settings.ToolVersion = currentVersion;
+                DiagLog.Write($"[RESET] Documents\\XAU caches reset for version change {storedVersion} -> {currentVersion}");
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Write($"[RESET] version-change reset failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
         #region Settings
 
         public static XAUSettings Settings = new();
@@ -1807,6 +1893,7 @@ namespace XAU.ViewModels.Pages
             Settings.EnableDiagnosticsLog = settings.EnableDiagnosticsLog;
             DiagLog.Enabled = Settings.EnableDiagnosticsLog;
             Settings.AutoGrabEventsToken = settings.AutoGrabEventsToken;
+            Settings.SelfElevateEnabled = settings.SelfElevateEnabled;
             Settings.CachedEventsToken = settings.CachedEventsToken;
             Settings.EventsTokenObtainedAt = settings.EventsTokenObtainedAt;
             Settings.EventsUserHash = settings.EventsUserHash;
