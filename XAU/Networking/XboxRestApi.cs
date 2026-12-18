@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
+using XAU.Services.Spoofer;
 using XAU.Util.Diagnostics;
 using XAU.Util.Logging;
 using Newtonsoft.Json;
@@ -373,7 +374,7 @@ public class XboxRestAPI
         }
     }
 
-    public async Task SendHeartbeatAsync(string xuid, string spoofedTitleId, CancellationToken cancellationToken = default)
+    public async Task SendHeartbeatAsync(string xuid, string spoofedTitleId, CancellationToken cancellationToken = default, Action<string>? progress = null)
     {
         if (string.IsNullOrWhiteSpace(xuid) || string.IsNullOrWhiteSpace(spoofedTitleId))
         {
@@ -389,19 +390,20 @@ public class XboxRestAPI
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
         {
-            DiagLog.Write("[SPOOF] presence rejected the OAuth token (403); trying ETW-captured Xbox app token");
+            DiagLog.Write("[SPOOF] presence rejected the OAuth token (403); trying the Gaming Services cache token");
         }
 
         // Presence/heartbeat requires the title/device claim set only the store app's
-        // own token carries. Capture-shaped fallback: trace the Xbox app's own HTTPS
-        // traffic via ETW (no ReadProcessMemory) and referee the captured tokens.
-        string? appToken = await TryGetEtwSpoofTokenAsync(xuid, spoofedTitleId, cancellationToken);
+        // own token carries. Primary source: the Gaming Services auth cache on disk --
+        // the same store-app token class, with its own expiry, no ETW windows needed.
+        // Last-resort fallback: the ETW capture over the Xbox app's traffic.
+        string? appToken = await TryGetSpoofTokenAsync(xuid, spoofedTitleId, cancellationToken, progress);
         if (appToken == null)
         {
             // Clean failure state (option 3): say exactly what is missing instead of retrying.
-            DiagLog.Write("[SPOOF] ETW capture produced no usable Xbox app token; spoofer requires the Xbox app running and signed in");
+            DiagLog.Write("[SPOOF] no usable store-app token (Gaming Services cache empty for this account and ETW capture found nothing); spoofer requires the Xbox app running and signed in");
             throw new HttpRequestException(
-                "Presence spoofing requires the Xbox app (running and signed in); no app token was found via ETW capture.",
+                "Presence spoofing requires the Xbox app (running and signed in); no store-app token was available.",
                 null, HttpStatusCode.Forbidden);
         }
 
@@ -413,19 +415,61 @@ public class XboxRestAPI
     /// captured token candidate against the profile API. Returns the first candidate
     /// that authenticates, is not the OAuth token itself, and passes the spoof chain.
     /// </summary>
-    private async Task<string?> TryGetEtwSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct)
+    // Test seam: the ETW capture fallback shells out to netsh and waits on real 30s capture
+    // windows, so unit tests disable it and a 403 heartbeat surfaces immediately no matter
+    // whether an Xbox app happens to be running on the machine running the tests.
+    internal static bool EtwFallbackEnabled = true;
+
+    /// <summary>
+    /// Resolves a presence-capable store-app token: the Gaming Services auth cache first
+    /// (disk read, instant, carries its own expiry), then the ETW capture as a last resort
+    /// when the cache holds nothing usable for this account.
+    /// </summary>
+    private async Task<string?> TryGetSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct, Action<string>? progress = null)
     {
+        var cached = await Task.Run(() => GamingServicesTokenSource.GetSpoofToken(xuid, progress), ct);
+        if (cached != null)
+        {
+            try
+            {
+                await RunSpoofChainAsync(cached.AuthorizationHeader, xuid, spoofedTitleId, ct);
+                DiagLog.Write("[SPOOF] Gaming Services cache token accepted by presence");
+                return cached.AuthorizationHeader;
+            }
+            catch (HttpRequestException)
+            {
+                // Cache token authenticates but presence rejects it; fall through to ETW.
+                DiagLog.Write("[SPOOF] Gaming Services cache token rejected by presence; falling back to ETW capture");
+            }
+        }
+        return await TryGetEtwSpoofTokenAsync(xuid, spoofedTitleId, ct, progress);
+    }
+
+    private async Task<string?> TryGetEtwSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct, Action<string>? progress = null)
+    {
+        if (!EtwFallbackEnabled)
+            return null;
         if (!IsXboxAppRunning())
         {
             DiagLog.Write("[SPOOF] Xbox app is not running; ETW capture skipped");
+            progress?.Invoke("Xbox app not running");
             return null;
         }
+
+        // Record the app build next to the capture so a support trace shows which Xbox app
+        // version produced (or failed to produce) usable tokens.
+        string appVersion = HomeViewModel.XboxAppVersion();
+        string storeVersion = await HomeViewModel.QueryXboxAppStoreVersionAsync();
+        DiagLog.Write($"[SPOOF] Xbox app exe: {(string.IsNullOrEmpty(appVersion) ? "unknown" : appVersion)}; store package: {storeVersion}");
 
         // The Xbox app heartbeats every few minutes; a single 30s window often misses
         // its traffic, so retry the capture until candidates appear (bounded).
         var candidates = new List<string>();
         for (int attempt = 1; attempt <= 3 && candidates.Count == 0; attempt++)
         {
+            // Each capture window is 30s; surface the state so spoof timers/status text keep
+            // updating instead of appearing frozen while the heartbeat waits on the capture.
+            progress?.Invoke($"capturing Xbox app token (attempt {attempt}/3)...");
             candidates = await Task.Run(() => XAU.Util.Etw.EtwTokenCapture.CaptureCandidates(30), ct);
             DiagLog.Write($"[SPOOF] ETW capture attempt {attempt}: {candidates.Count} token candidate(s)");
         }

@@ -15,6 +15,7 @@ using Wpf.Ui.Common;
 using Wpf.Ui.Contracts;
 using Wpf.Ui.Controls;
 using Wpf.Ui.Services;
+using XAU.Services;
 using XAU.Util.Diagnostics;
 using XAU.Util.Logging;
 using XAU.Views.Pages;
@@ -472,7 +473,11 @@ namespace XAU.ViewModels.Pages
                         try
                         {
                             // Cancel transport and loop; a request already sent may still land.
-                            await _xboxRestAPI.Value.SendHeartbeatAsync(xuid, titleId, run.Token)
+                            // The heartbeat can block for minutes inside the ETW capture fallback
+                            // (up to 3 x 30s windows), so feed progress into the status text --
+                            // otherwise the "Spoofing ... For:" counter looks frozen during it.
+                            await _xboxRestAPI.Value.SendHeartbeatAsync(xuid, titleId, run.Token,
+                                p => SpoofingText = $"Spoofing {titleName} For: {watch.Elapsed:hh\\:mm\\:ss} - {p}")
                                 .WaitAsync(run.Token);
                             if (!IsCurrentRun(run))
                                 break;
@@ -585,6 +590,8 @@ namespace XAU.ViewModels.Pages
         [ObservableProperty] private string _tSearchGameName = "Name: ";
         [ObservableProperty] private string _tSearchGameTitleID = "";
         [ObservableProperty] private string _tSearchGameTitleBased = "Title Based: Unknown";
+        /// <summary>True when the last search resolved through the live Store chain (vs the local db fallback).</summary>
+        public bool LiveSearchUsed { get; private set; }
 
         private string GetDatabasePath()
         {
@@ -603,17 +610,31 @@ namespace XAU.ViewModels.Pages
                     return;
                 }
 
+                // Search order: (1) xau.lol community DB -- freshest, covers 360 + modern with
+                // isTitleBased; (2) the live Microsoft Store chain (autosuggest -> displaycatalog)
+                // for brand-new titles; (3) the bundled xbox_games.db, merged last. All deduped
+                // by TitleId so a title from one source never hides another.
+                var communityResults = await TitleSearchService.SearchCommunityAsync(TSearchText);
+                DiagLog.Write($"[TITLESEARCH] community results={communityResults.Count} for '{TSearchText}'");
+                var results = communityResults
+                    .Select(r => new GameItem { Title = r.Title, TitleId = r.TitleId, IsTitleBased = r.IsTitleBased })
+                    .ToList();
+                var seen = results.Select(r => r.TitleId).ToHashSet();
+
+                var liveResults = await TitleSearchService.SearchAsync(TSearchText, maxResults: 20);
+                DiagLog.Write($"[TITLESEARCH] store results={liveResults.Count}");
+                results.AddRange(liveResults
+                    .Where(r => seen.Add(r.TitleId))
+                    .Select(r => new GameItem { Title = r.Title, TitleId = r.TitleId, IsTitleBased = r.IsTitleBased }));
+                LiveSearchUsed = liveResults.Count > 0;
+
                 string dbPath = GetDatabasePath();
-
-                if (!File.Exists(dbPath))
+                if (File.Exists(dbPath))
                 {
-                    _snackbarService.Show("Error", "Game database not found. Please wait for it to download.",
-                        ControlAppearance.Danger,
-                        new SymbolIcon(SymbolRegular.ErrorCircle24), _snackbarDuration);
-                    return;
+                    var dbResults = await Task.Run(() => SearchGamesInDatabase(dbPath, TSearchText));
+                    DiagLog.Write($"[TITLESEARCH] db results={dbResults.Count}");
+                    results.AddRange(dbResults.Where(g => seen.Add(g.TitleId)));
                 }
-
-                var results = await Task.Run(() => SearchGamesInDatabase(dbPath, TSearchText));
 
                 if (!results.Any())
                 {

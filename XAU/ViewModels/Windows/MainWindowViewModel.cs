@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Wpf.Ui.Common;
 using Wpf.Ui.Contracts;
 using Wpf.Ui.Controls;
+using XAU.ViewModels.Pages;
 
 namespace XAU.ViewModels.Windows
 {
@@ -9,6 +10,20 @@ namespace XAU.ViewModels.Windows
     {
         private readonly IContentDialogService _contentDialogService;
         DateTime startTime = DateTime.Now;
+
+        private static bool IsElevated()
+        {
+            try
+            {
+                return new System.Security.Principal.WindowsPrincipal(
+                    System.Security.Principal.WindowsIdentity.GetCurrent())
+                    .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            }
+            catch
+            {
+                return false;
+            }
+        }
         public MainWindowViewModel(IContentDialogService contentDialogService)
         {
             _contentDialogService = contentDialogService;
@@ -17,10 +32,21 @@ namespace XAU.ViewModels.Windows
         public async Task ShowErrorDialog(Exception exception)
         {
             TimeSpan uptime = DateTime.Now - startTime;
+            // Crash reports go straight to GitHub/Discord, so they carry the same environment
+            // facts as the DiagLog startup block -- versions, elevation, and the Xbox app build
+            // -- without any account data. The Store package version is only shown when the
+            // startup query already returned (never block the error dialog on a PowerShell spawn).
+            string xboxAppVersion = HomeViewModel.XboxAppVersion();
+            string? storeVersion = HomeViewModel.PeekXboxAppStoreVersion();
             string OutputString = $"Information\n" +
                                   $"=================================\n" +
                                   $"Tool Version: {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version}\n" +
-                                  $"System Version: {Environment.OSVersion.Version.ToString()}\n" +
+                                  $"System Version: {Environment.OSVersion.VersionString}\n" +
+                                  $".NET Runtime: {Environment.Version}\n" +
+                                  $"Elevated: {IsElevated()}; x64: {Environment.Is64BitProcess}\n" +
+                                  $"Install Path: {Environment.ProcessPath}\n" +
+                                  $"Xbox App: {(string.IsNullOrEmpty(xboxAppVersion) ? "not running" : xboxAppVersion)}" +
+                                  $"{(storeVersion != null ? $" (store {storeVersion})" : "")}\n" +
                                   $"Tool Uptime: {uptime.ToString()}\n" +
                                   $"=================================\n" +
                                   $"Exception\n" +

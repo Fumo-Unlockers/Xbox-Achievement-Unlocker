@@ -294,7 +294,7 @@
                     <ui:TextBlock
                         Grid.Row="1"
                         Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Requires running XAU as an administrator. Flip a card in Solitaire to speed it up."
+                        Text="Fetches the events token automatically. No game needs to be running."
                         TextWrapping="WrapWithOverflow" />
                 </Grid>
             </ui:CardExpander.Header>

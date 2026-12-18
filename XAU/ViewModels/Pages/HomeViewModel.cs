@@ -6,6 +6,7 @@ using System.Text;
 using XAU.Util.Etw;
 using XAU.Util.Logging;
 using XAU.Util.Diagnostics;
+using XAU.Services.Spoofer;
 using System.Windows.Media;
 using Wpf.Ui.Controls;
 using System.Net.Http;
@@ -32,7 +33,7 @@ namespace XAU.ViewModels.Pages
 
     public partial class HomeViewModel : ObservableObject, INavigationAware
     {
-        public static string ToolVersion = "26.12.16";
+        public static string ToolVersion = "26.12.18";
         public static string EventsVersion = "1.0";
 
         //attach vars
@@ -298,7 +299,12 @@ namespace XAU.ViewModels.Pages
                 if (response.Timestamp > EventsTimestamp && response.DataVersion == EventsVersion)
                 {
                     _snackbarService.Show("Downloading Events Update...", "Please wait", ControlAppearance.Info, new SymbolIcon(SymbolRegular.Checkmark24), _snackbarDuration);
+                    DiagLog.Write($"[EVENTS] update check: local ts={EventsTimestamp} < remote ts={response.Timestamp}; downloading");
                     UpdateEvents();
+                }
+                else
+                {
+                    DiagLog.Write($"[EVENTS] update check: local ts={EventsTimestamp}, remote ts={response.Timestamp}, remote version={response.DataVersion} (local {EventsVersion}) -- no download");
                 }
             }
             catch (Exception ex)
@@ -331,42 +337,54 @@ namespace XAU.ViewModels.Pages
 
         private async void UpdateEvents()
         {
-            string XAUPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU");
-            string backupFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "XAU", "Events", "Backup");
-            Directory.CreateDirectory(backupFolderPath);
-            string eventsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "XAU", "Events");
-            string[] eventFiles = Directory.GetFiles(eventsFolderPath);
-            string[] backupFiles = Directory.GetFiles(backupFolderPath);
+            try
+            {
+                string XAUPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU");
+                string backupFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    "XAU", "Events", "Backup");
+                Directory.CreateDirectory(backupFolderPath);
+                string eventsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    "XAU", "Events");
+                string[] eventFiles = Directory.GetFiles(eventsFolderPath);
+                string[] backupFiles = Directory.GetFiles(backupFolderPath);
 
-            foreach (string file in backupFiles)
-            {
-                File.Delete(file);
-            }
-            foreach (string eventFile in eventFiles)
-            {
-                string fileName = Path.GetFileName(eventFile);
-                string destinationPath = Path.Combine(backupFolderPath, fileName);
-                File.Move(eventFile, destinationPath, true);
-            }
+                foreach (string file in backupFiles)
+                {
+                    File.Delete(file);
+                }
+                foreach (string eventFile in eventFiles)
+                {
+                    string fileName = Path.GetFileName(eventFile);
+                    string destinationPath = Path.Combine(backupFolderPath, fileName);
+                    File.Move(eventFile, destinationPath, true);
+                }
 
-            string zipFilePath = Path.Combine(XAUPath, "Events.zip");
-            string extractPath = XAUPath;
+                string zipFilePath = Path.Combine(XAUPath, "Events.zip");
+                string extractPath = XAUPath;
 
-            using (var client = new FileDownloader())
-            {
-                await client.DownloadFileAsync(EventsUrls.Zip, zipFilePath);
+                using (var client = new FileDownloader())
+                {
+                    await client.DownloadFileAsync(EventsUrls.Zip, zipFilePath);
+                }
+                DiagLog.Write($"[EVENTS] update: Events.zip downloaded ({new FileInfo(zipFilePath).Length} bytes); extracting");
+                ZipFile.ExtractToDirectory(zipFilePath, extractPath, overwriteFiles: true);
+                File.Delete(zipFilePath);
+                //download and place meta.json in the events folder
+                string MetaFilePath = Path.Combine(eventsFolderPath, "meta.json");
+                using (var client = new FileDownloader())
+                {
+                    await client.DownloadFileAsync(EventsUrls.MetaUrl, MetaFilePath);
+                }
+                DiagLog.Write("[EVENTS] update complete: Events data + meta.json written");
+                _snackbarService.Show("Events Update Complete", "Events have been updated to the latest version.", ControlAppearance.Success, new SymbolIcon(SymbolRegular.Checkmark24), _snackbarDuration);
             }
-            ZipFile.ExtractToDirectory(zipFilePath, extractPath);
-            File.Delete(zipFilePath);
-            //download and place meta.json in the events folder
-            string MetaFilePath = Path.Combine(eventsFolderPath, "meta.json");
-            using (var client = new FileDownloader())
+            catch (Exception ex)
             {
-                await client.DownloadFileAsync(EventsUrls.MetaUrl, MetaFilePath);
+                // async void: without this handler a failed events download crashes the app
+                // (it used to surface as the global error dialog on every launch).
+                DiagLog.Write($"[EVENTS] update FAILED: {ex.GetType().Name}: {ex.Message}");
+                _snackbarService.Show("Events Update Failed", $"{ex.GetType().Name}: {ex.Message}", ControlAppearance.Danger, new SymbolIcon(SymbolRegular.ErrorCircle24), _snackbarDuration);
             }
-            _snackbarService.Show("Events Update Complete", "Events have been updated to the latest version.", ControlAppearance.Success, new SymbolIcon(SymbolRegular.Checkmark24), _snackbarDuration);
         }
 
         private async void CheckForXboxGamesDatabaseUpdate()
@@ -485,9 +503,11 @@ namespace XAU.ViewModels.Pages
                 // while the old memory-scanner path (removed) used to fetch a token.
                 _ = OAuthLogin();
             }
+            ResetStaleDocumentsForVersionChange();
             CheckForEventUpdates();
             CheckForXboxGamesDatabaseUpdate();
             LoadSettings();
+            LogStartupEnvironment();
             // OAuth-only: OAuthLogin() restores the saved session silently and only opens the
             // interactive login when there is no valid saved session. The memory-scanner fallback
             // that used to serve OAuthLogin=false users is gone, so there is no token without it.
@@ -541,6 +561,119 @@ namespace XAU.ViewModels.Pages
                     return proc.Id;
             }
             return 0;
+        }
+
+        /// <summary>
+        /// File version of the installed/running Xbox app, read from its process's exe. Logged
+        /// next to spoof/token diagnostics so version-specific behaviours (token shapes, 403
+        /// gating) can be correlated with the user's app build in a support trace. Returns an
+        /// empty string when the app is not running or the path cannot be read.
+        /// </summary>
+        public static string XboxAppVersion()
+        {
+            try
+            {
+                foreach (var name in new[] { ProcessNames.XboxPcApp, ProcessNames.XboxPcAppFt })
+                {
+                    foreach (var proc in Process.GetProcessesByName(name))
+                    {
+                        string? exePath;
+                        try { exePath = proc.MainModule?.FileName; }
+                        finally { proc.Dispose(); }
+                        if (string.IsNullOrEmpty(exePath))
+                            continue;
+                        return FileVersionInfo.GetVersionInfo(exePath).FileVersion ?? "";
+                    }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        private static string? _xboxAppStoreVersionCache;
+
+        /// <summary>
+        /// Store package version of the Xbox app (Get-AppxPackage), which can differ from the
+        /// exe file version. Shells out to PowerShell once and caches the answer; safe to call
+        /// repeatedly. "not installed" / "unknown" on failure -- never an exception.
+        /// </summary>
+        public static async Task<string> QueryXboxAppStoreVersionAsync()
+        {
+            if (_xboxAppStoreVersionCache != null)
+                return _xboxAppStoreVersionCache;
+            try
+            {
+                var startInfo = new ProcessStartInfo(
+                    "powershell",
+                    "-NoProfile -NonInteractive -Command (Get-AppxPackage Microsoft.GamingApp -ErrorAction SilentlyContinue).Version")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+                using var process = Process.Start(startInfo);
+                if (process != null)
+                {
+                    string output = await process.StandardOutput.ReadToEndAsync();
+                    if (!process.WaitForExit(15000))
+                        process.Kill();
+                    string version = output.Trim();
+                    _xboxAppStoreVersionCache = string.IsNullOrEmpty(version) ? "not installed" : version;
+                }
+                else
+                {
+                    _xboxAppStoreVersionCache = "unknown";
+                }
+            }
+            catch
+            {
+                _xboxAppStoreVersionCache = "unknown";
+            }
+            return _xboxAppStoreVersionCache;
+        }
+
+        /// <summary>
+        /// Cache peek for contexts that must not spawn PowerShell (e.g. the error dialog):
+        /// returns the already-queried Store package version, or null when the background
+        /// startup query has not completed yet.
+        /// </summary>
+        public static string? PeekXboxAppStoreVersion() => _xboxAppStoreVersionCache;
+
+        /// <summary>
+        /// Writes the support-trace environment block to the diagnostics log: tool and assembly
+        /// versions, .NET runtime, OS build, elevation, process bitness, install path, and the
+        /// running Xbox app's exe version (Store package version follows asynchronously). No
+        /// account data is included -- versions and paths only.
+        /// </summary>
+        private void LogStartupEnvironment()
+        {
+            try
+            {
+                string assemblyVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "";
+                bool elevated = false;
+                try
+                {
+                    elevated = new System.Security.Principal.WindowsPrincipal(
+                        System.Security.Principal.WindowsIdentity.GetCurrent())
+                        .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+                }
+                catch { }
+
+                string appVersion = XboxAppVersion();
+                DiagLog.Write($"[STARTUP] tool {ToolVersion}; assembly {assemblyVersion}; .net {Environment.Version}; " +
+                    $"os {Environment.OSVersion.VersionString}; admin {elevated}; x64 {Environment.Is64BitProcess}; " +
+                    $"path {Environment.ProcessPath}");
+                DiagLog.Write($"[STARTUP] xbox app exe: {(string.IsNullOrEmpty(appVersion) ? "not running" : appVersion)}");
+                _ = Task.Run(async () =>
+                {
+                    string storeVersion = await QueryXboxAppStoreVersionAsync();
+                    DiagLog.Write($"[STARTUP] xbox app store package: {storeVersion}");
+                });
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Write($"[STARTUP] environment log failed: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         public void XauthWorker_DoWork(object sender, DoWorkEventArgs e)
@@ -959,6 +1092,41 @@ namespace XAU.ViewModels.Pages
                     else
                         EventsLog("Token missing/invalid, refreshing...");
 
+                    // PRIMARY: mint the events grant straight from the Gaming Services auth cache.
+                    // No Solitaire launch, no ETW trace, no waiting for telemetry -- the cache user
+                    // token is exchanged to the events party in seconds and carries its own expiry.
+                    GamingServicesTokenSource.CachedToken? cacheGrant = null;
+                    try
+                    {
+                        cacheGrant = GamingServicesTokenSource.GetEventsTokenAsync(HomeViewModel.XUIDOnly, msg => EventsLog(msg))
+                            .GetAwaiter().GetResult();
+                    }
+                    catch (Exception ex)
+                    {
+                        EventsLog($"Gaming Services cache mint failed: {ex.GetType().Name}");
+                    }
+
+                    if (cacheGrant != null)
+                    {
+                        int generation = Volatile.Read(ref _authGeneration);
+                        lock (_authStateLock)
+                        {
+                            if (IsCurrentAuthGeneration(generation) &&
+                                TryApplyCapturedEventsToken(cacheGrant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
+                                    ref _eventsTokenObtainedAt, DateTime.UtcNow))
+                            {
+                                _eventsUserHash = XUIDOnly;
+                                PersistEventsToken();
+                                EventsLog("Events token minted from Gaming Services cache.");
+                            }
+                        }
+                        EventsLog($"Sleeping {EventsTokenCheckInterval.TotalMinutes:F0}m...");
+                        Thread.Sleep(EventsTokenCheckInterval);
+                        continue;
+                    }
+
+                    // FALLBACK (cache empty for this account): the Solitaire ETW capture flow.
+
                     // Keep capturing until we get a token or settings change. Take the shared ETW gate
                     // (with a timeout so we can't wedge behind a long manual grab) so the auto worker and
                     // the manual button never drive the process-wide trace / Solitaire at the same time.
@@ -1037,7 +1205,7 @@ namespace XAU.ViewModels.Pages
                 traceRunning = true;
                 if (!alreadyRunning)
                 {
-                    SetEventsCaptureStatus("Launching Solitaire...");
+                    SetEventsCaptureStatus("Preparing token capture...");
                     var p = new Process
                     {
                         StartInfo = new ProcessStartInfo
@@ -1053,7 +1221,7 @@ namespace XAU.ViewModels.Pages
                             return null;
                     if (Process.GetProcessesByName(ProcessNames.Solitaire).Length == 0)
                     {
-                        SetEventsCaptureStatus("Solitaire never appeared after 15s");
+                        SetEventsCaptureStatus("Token capture window did not start");
                         return null;
                     }
                 }
@@ -1063,7 +1231,7 @@ namespace XAU.ViewModels.Pages
                 // for a startup burst that often fired before the trace was up.)
                 for (int remaining = EventsCaptureSeconds; remaining > 0; remaining--)
                 {
-                    SetEventsCaptureStatus($"PLAY SOLITAIRE NOW - flip cards! {remaining}s...");
+                    SetEventsCaptureStatus($"Capturing in progress - open the Xbox app if this persists ({remaining}s)...");
                     if (cancellationToken.WaitHandle.WaitOne(1000))
                         return null;
                 }
@@ -1097,7 +1265,7 @@ namespace XAU.ViewModels.Pages
                     if (cancellationToken.WaitHandle.WaitOne(3000))
                         break;
                 }
-                SetEventsCaptureStatus("No token found - play Solitaire during capture and retry.");
+                SetEventsCaptureStatus("No token found - play a game during capture and retry.");
                 return null;
             }
             catch (OperationCanceledException)
@@ -1164,7 +1332,7 @@ namespace XAU.ViewModels.Pages
 
             int generation = Volatile.Read(ref _authGeneration);
             CancellationToken sessionToken = _eventsCaptureCts.Token;
-            System.Threading.Tasks.Task.Run(() =>
+            System.Threading.Tasks.Task.Run(async () =>
             {
                 bool entered = false;
                 try
@@ -1178,6 +1346,34 @@ namespace XAU.ViewModels.Pages
                             return;
                         AchievementsViewModel.EventsToken = null;
                         _eventsTokenObtainedAt = DateTime.MinValue;
+                    }
+
+                    // PRIMARY: mint from the Gaming Services cache (see the auto worker comment).
+                    // Solitaire/ETW only runs when the cache has nothing usable for this account.
+                    GamingServicesTokenSource.CachedToken? cacheGrant = null;
+                    try
+                    {
+                        cacheGrant = await GamingServicesTokenSource.GetEventsTokenAsync(HomeViewModel.XUIDOnly, msg => EventsLog(msg));
+                    }
+                    catch (Exception ex)
+                    {
+                        EventsLog($"Gaming Services cache mint failed: {ex.GetType().Name}");
+                    }
+                    if (cacheGrant != null)
+                    {
+                        lock (_authStateLock)
+                        {
+                            if (!IsCurrentAuthGeneration(generation))
+                                return;
+                            if (TryApplyCapturedEventsToken(cacheGrant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
+                                    ref _eventsTokenObtainedAt, DateTime.UtcNow))
+                            {
+                                _eventsUserHash = XUIDOnly;
+                                PersistEventsToken();
+                                EventsLog("Events token minted from Gaming Services cache.");
+                            }
+                        }
+                        return;
                     }
 
                     using var capture = CancellationTokenSource.CreateLinkedTokenSource(sessionToken);
@@ -1757,6 +1953,91 @@ namespace XAU.ViewModels.Pages
             }
         }
         #endregion
+
+        /// <summary>
+        /// Resets stale Documents\XAU artifacts when the app version changed since the last run.
+        /// Runs BEFORE the events/database update checks so their missing state files (meta.json,
+        /// xbox_games_sha.txt) make those checks immediately re-download fresh data. Regenerable
+        /// caches and logs (events data, title-search database, debug logs) are deleted;
+        /// settings.json's other fields and auth.json are NEVER touched -- deleting auth.json
+        /// would force every user through an interactive login after each update. The stored
+        /// ToolVersion is updated so the reset only happens once per release.
+        /// </summary>
+        private void ResetStaleDocumentsForVersionChange()
+        {
+            try
+            {
+                string currentVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "";
+                if (string.IsNullOrEmpty(currentVersion))
+                    return;
+
+                // Settings are not loaded yet, so read the stored version straight from the file.
+                string? storedVersion = null;
+                if (File.Exists(SettingsFilePath))
+                {
+                    try
+                    {
+                        storedVersion = JsonConvert.DeserializeObject<XAUSettings>(File.ReadAllText(SettingsFilePath))?.ToolVersion;
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagLog.Write($"[RESET] could not read stored ToolVersion: {ex.GetType().Name}: {ex.Message}");
+                    }
+                }
+                if (storedVersion == currentVersion)
+                    return;
+
+                string xauPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU");
+                var stalePaths = new List<string>
+                {
+                    Path.Combine(xauPath, "events_debug.log"),
+                    Path.Combine(xauPath, "Events.zip"),
+                    Path.Combine(xauPath, "Events"),
+                    Path.Combine(xauPath, "TitleSearch"),
+                };
+
+                foreach (string stalePath in stalePaths)
+                {
+                    try
+                    {
+                        if (Directory.Exists(stalePath))
+                            Directory.Delete(stalePath, recursive: true);
+                        else if (File.Exists(stalePath))
+                            File.Delete(stalePath);
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagLog.Write($"[RESET] could not remove {Path.GetFileName(stalePath)}: {ex.GetType().Name}: {ex.Message}");
+                    }
+                }
+
+                // Stamp the new version into settings.json (preserving every other field) so the
+                // reset fires only once per release, and mirror it into the live Settings object.
+                if (File.Exists(SettingsFilePath))
+                {
+                    lock (SettingsWriteLock)
+                    {
+                        XAUSettings? stored = null;
+                        try
+                        {
+                            stored = JsonConvert.DeserializeObject<XAUSettings>(File.ReadAllText(SettingsFilePath));
+                        }
+                        catch { }
+                        if (stored != null)
+                        {
+                            stored.ToolVersion = currentVersion;
+                            File.WriteAllText(SettingsFilePath, JsonConvert.SerializeObject(stored));
+                        }
+                    }
+                }
+                Settings.ToolVersion = currentVersion;
+                DiagLog.Write($"[RESET] Documents\\XAU caches reset for version change {storedVersion} -> {currentVersion}");
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Write($"[RESET] version-change reset failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
 
         #region Settings
 
