@@ -15,9 +15,9 @@ namespace XAU.Services
     public static class TitleSearchService
     {
         private const string AutosuggestUrl =
-            "https://www.microsoft.com/msstoreapiprod/api/autosuggest?market=en-US&clientId=7F27B536-CF6B-4C65-8638-A0F8CBDFCA65&sources=Microsoft-Terms,Iris-Products,xSearch-Products&filter=+ClientType:StoreWeb&counts=5,1,5&query={0}";
+            "https://www.microsoft.com/msstoreapiprod/api/autosuggest?market=en-US&sources=Microsoft-Terms,Iris-Products,xSearch-Products&filter=+ClientType:StoreWeb&counts=5,1,5&query={0}";
         private const string DisplayCatalogUrl =
-            "https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={0}&market=US&languages=en-US,neutral&fieldsTemplate=details&MS-CV=DGU1mcuYo0WMMp%2BF.1";
+            "https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={0}&market=US&languages=en-US,neutral&fieldsTemplate=details";
         private const string XauLolSearchUrl =
             "https://xau.lol/api/v2/search/games";
 
