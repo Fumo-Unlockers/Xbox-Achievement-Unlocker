@@ -6,6 +6,7 @@ using System.Text;
 using XAU.Util.Etw;
 using XAU.Util.Logging;
 using XAU.Util.Diagnostics;
+using XAU.Services.Spoofer;
 using System.Windows.Media;
 using Wpf.Ui.Controls;
 using System.Net.Http;
@@ -1074,6 +1075,41 @@ namespace XAU.ViewModels.Pages
                     else
                         EventsLog("Token missing/invalid, refreshing...");
 
+                    // PRIMARY: mint the events grant straight from the Gaming Services auth cache.
+                    // No Solitaire launch, no ETW trace, no waiting for telemetry -- the cache user
+                    // token is exchanged to the events party in seconds and carries its own expiry.
+                    GamingServicesTokenSource.CachedToken? cacheGrant = null;
+                    try
+                    {
+                        cacheGrant = GamingServicesTokenSource.GetEventsTokenAsync(HomeViewModel.XUIDOnly, msg => EventsLog(msg))
+                            .GetAwaiter().GetResult();
+                    }
+                    catch (Exception ex)
+                    {
+                        EventsLog($"Gaming Services cache mint failed: {ex.GetType().Name}");
+                    }
+
+                    if (cacheGrant != null)
+                    {
+                        int generation = Volatile.Read(ref _authGeneration);
+                        lock (_authStateLock)
+                        {
+                            if (IsCurrentAuthGeneration(generation) &&
+                                TryApplyCapturedEventsToken(cacheGrant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
+                                    ref _eventsTokenObtainedAt, DateTime.UtcNow))
+                            {
+                                _eventsUserHash = XUIDOnly;
+                                PersistEventsToken();
+                                EventsLog("Events token minted from Gaming Services cache.");
+                            }
+                        }
+                        EventsLog($"Sleeping {EventsTokenCheckInterval.TotalMinutes:F0}m...");
+                        Thread.Sleep(EventsTokenCheckInterval);
+                        continue;
+                    }
+
+                    // FALLBACK (cache empty for this account): the Solitaire ETW capture flow.
+
                     // Keep capturing until we get a token or settings change. Take the shared ETW gate
                     // (with a timeout so we can't wedge behind a long manual grab) so the auto worker and
                     // the manual button never drive the process-wide trace / Solitaire at the same time.
@@ -1279,7 +1315,7 @@ namespace XAU.ViewModels.Pages
 
             int generation = Volatile.Read(ref _authGeneration);
             CancellationToken sessionToken = _eventsCaptureCts.Token;
-            System.Threading.Tasks.Task.Run(() =>
+            System.Threading.Tasks.Task.Run(async () =>
             {
                 bool entered = false;
                 try
@@ -1293,6 +1329,34 @@ namespace XAU.ViewModels.Pages
                             return;
                         AchievementsViewModel.EventsToken = null;
                         _eventsTokenObtainedAt = DateTime.MinValue;
+                    }
+
+                    // PRIMARY: mint from the Gaming Services cache (see the auto worker comment).
+                    // Solitaire/ETW only runs when the cache has nothing usable for this account.
+                    GamingServicesTokenSource.CachedToken? cacheGrant = null;
+                    try
+                    {
+                        cacheGrant = await GamingServicesTokenSource.GetEventsTokenAsync(HomeViewModel.XUIDOnly, msg => EventsLog(msg));
+                    }
+                    catch (Exception ex)
+                    {
+                        EventsLog($"Gaming Services cache mint failed: {ex.GetType().Name}");
+                    }
+                    if (cacheGrant != null)
+                    {
+                        lock (_authStateLock)
+                        {
+                            if (!IsCurrentAuthGeneration(generation))
+                                return;
+                            if (TryApplyCapturedEventsToken(cacheGrant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
+                                    ref _eventsTokenObtainedAt, DateTime.UtcNow))
+                            {
+                                _eventsUserHash = XUIDOnly;
+                                PersistEventsToken();
+                                EventsLog("Events token minted from Gaming Services cache.");
+                            }
+                        }
+                        return;
                     }
 
                     using var capture = CancellationTokenSource.CreateLinkedTokenSource(sessionToken);

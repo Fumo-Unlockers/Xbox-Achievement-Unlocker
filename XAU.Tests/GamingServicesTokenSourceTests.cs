@@ -24,43 +24,55 @@ public class GamingServicesTokenSourceTests
             """);
 
     [Fact]
-    public void ParseRecord_AcceptsFutureDatedXboxliveXtoken()
+    public void ParseDecryptedRecord_ParsesXboxliveXtoken()
     {
         var future = DateTimeOffset.UtcNow.AddDays(1).ToString("o");
-        var parsed = GamingServicesTokenSource.ParseRecord(Record("Xtoken", "http://xboxlive.com", "TOKENVALUE_0123456789", future, "uhsvalue", "1234567890", arrayClaims: true));
+        var parsed = GamingServicesTokenSource.ParseDecryptedRecord(Record("Xtoken", "http://xboxlive.com", "TOKENVALUE_0123456789", future, "uhsvalue", "1234567890", arrayClaims: true));
 
         Assert.NotNull(parsed);
-        Assert.Equal("XBL3.0 x=uhsvalue;TOKENVALUE_0123456789", parsed.AuthorizationHeader);
-        Assert.Equal("1234567890", parsed.Xuid);
+        Assert.Equal("Xtoken", parsed.IdentityType);
+        Assert.Equal("http://xboxlive.com", parsed.RelyingParty);
+        Assert.Equal("TOKENVALUE_0123456789", parsed.Token);
+        Assert.Equal("uhsvalue", parsed.Uhs);
+        Assert.Equal("1234567890", parsed.Xid);
         Assert.True(parsed.ExpiresAt > DateTimeOffset.UtcNow);
     }
 
     [Fact]
-    public void ParseRecord_AcceptsObjectFormDisplayClaims()
+    public void ParseDecryptedRecord_AcceptsObjectFormDisplayClaims()
     {
         var future = DateTimeOffset.UtcNow.AddDays(1).ToString("o");
-        var parsed = GamingServicesTokenSource.ParseRecord(Record("Xtoken", "http://xboxlive.com", "TOKENVALUE_0123456789", future, "uhsvalue", "1234567890", arrayClaims: false));
+        var parsed = GamingServicesTokenSource.ParseDecryptedRecord(Record("Xtoken", "http://xboxlive.com", "TOKENVALUE_0123456789", future, "uhsvalue", "1234567890", arrayClaims: false));
 
         Assert.NotNull(parsed);
-        Assert.Equal("1234567890", parsed.Xuid);
-    }
-
-    [Theory]
-    [InlineData("Utoken", "http://xboxlive.com")]
-    [InlineData("Xtoken", "http://events.xboxlive.com")]
-    [InlineData("Ttoken", "http://auth.xboxlive.com")]
-    public void ParseRecord_RejectsOtherIdentityTypesAndRelyingParties(string identityType, string relyingParty)
-    {
-        var future = DateTimeOffset.UtcNow.AddDays(1).ToString("o");
-        Assert.Null(GamingServicesTokenSource.ParseRecord(Record(identityType, relyingParty, "TOKENVALUE_0123456789", future, "uhs", "1", arrayClaims: true)));
+        Assert.Equal("1234567890", parsed.Xid);
     }
 
     [Fact]
-    public void ParseRecord_KeepsExpiredTokenWithItsExpiry()
+    public void ParseDecryptedRecord_ParsesUserTokenRecord()
     {
-        // ParseRecord is parse-only; expiry filtering happens in ReadTokens/GetSpoofToken.
+        // The events-token mint consumes the Utoken/http://auth.xboxlive.com records.
+        var future = DateTimeOffset.UtcNow.AddDays(1).ToString("o");
+        var parsed = GamingServicesTokenSource.ParseDecryptedRecord(Record("Utoken", "http://auth.xboxlive.com", "USER_TOKEN_0123456789", future, "uhsvalue", "1234567890", arrayClaims: true));
+
+        Assert.NotNull(parsed);
+        Assert.Equal("Utoken", parsed.IdentityType);
+        Assert.Equal("http://auth.xboxlive.com", parsed.RelyingParty);
+    }
+
+    [Fact]
+    public void ParseDecryptedRecord_RejectsMalformedRecord()
+    {
+        Assert.Null(GamingServicesTokenSource.ParseDecryptedRecord(System.Text.Encoding.UTF8.GetBytes("{\"IdentityType\":\"Xtoken\"}")));
+        Assert.Null(GamingServicesTokenSource.ParseDecryptedRecord(System.Text.Encoding.UTF8.GetBytes("[1,2,3]")));
+    }
+
+    [Fact]
+    public void ParseDecryptedRecord_KeepsExpiredTokenWithItsExpiry()
+    {
+        // ParseDecryptedRecord is parse-only; expiry filtering happens in the selectors.
         var past = DateTimeOffset.UtcNow.AddDays(-1).ToString("o");
-        var parsed = GamingServicesTokenSource.ParseRecord(Record("Xtoken", "http://xboxlive.com", "TOKENVALUE_0123456789", past, "uhs", "1", arrayClaims: true));
+        var parsed = GamingServicesTokenSource.ParseDecryptedRecord(Record("Xtoken", "http://xboxlive.com", "TOKENVALUE_0123456789", past, "uhs", "1", arrayClaims: true));
 
         Assert.NotNull(parsed);
         Assert.True(parsed.ExpiresAt < DateTimeOffset.UtcNow);

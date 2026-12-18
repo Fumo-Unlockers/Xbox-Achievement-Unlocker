@@ -1,6 +1,9 @@
 using XAU.Util.Logging;
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 
 namespace XAU.Services.Spoofer
@@ -31,19 +34,19 @@ namespace XAU.Services.Spoofer
 
         public sealed record CachedToken(string AuthorizationHeader, string Xuid, DateTimeOffset ExpiresAt);
 
+        internal sealed record DecryptedRecord(string IdentityType, string RelyingParty, string Token, DateTimeOffset ExpiresAt, string Uhs, string Xid);
+
         /// <summary>
-        /// Decrypts every cache record and returns the future-dated http://xboxlive.com Xtokens.
-        /// Unreadable/non-JSON/other-RP records are skipped silently -- the cache also holds
-        /// title tokens, marketplace tokens and rotated-in-flight records.
+        /// Decrypts every cache record. Unreadable/non-JSON records are skipped silently --
+        /// the cache also holds title tokens, marketplace tokens and rotated-in-flight records.
         /// </summary>
-        public static List<CachedToken> ReadTokens(Action<string>? progress = null)
+        private static IEnumerable<DecryptedRecord> DecryptRecords(Action<string>? progress)
         {
-            var result = new List<CachedToken>();
             string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AuthCacheRelativePath);
             if (!Directory.Exists(root))
             {
                 progress?.Invoke("Gaming Services auth cache not found");
-                return result;
+                yield break;
             }
 
             foreach (string path in Directory.EnumerateFiles(root, "*", new EnumerationOptions
@@ -65,7 +68,7 @@ namespace XAU.Services.Spoofer
                 catch (UnauthorizedAccessException)
                 {
                     progress?.Invoke("Windows denied access to the Gaming Services cache");
-                    return result;
+                    yield break;
                 }
                 catch
                 {
@@ -74,26 +77,32 @@ namespace XAU.Services.Spoofer
                 if (clear == null)
                     continue;
 
-                CachedToken? token;
+                DecryptedRecord? record;
                 try
                 {
-                    token = ParseRecord(clear);
+                    record = ParseDecryptedRecord(clear);
                 }
                 catch (JsonException)
                 {
                     // The cache also holds records that are not JSON user tokens.
                     continue;
                 }
-                if (token != null)
-                    result.Add(token);
+                if (record != null)
+                    yield return record;
             }
+        }
 
-            return result
+        /// <summary>
+        /// Decrypts every cache record and returns the future-dated http://xboxlive.com Xtokens.
+        /// </summary>
+        public static List<CachedToken> ReadTokens(Action<string>? progress = null) =>
+            DecryptRecords(progress)
+                .Where(r => r.IdentityType == "Xtoken" && r.RelyingParty == PresenceRelyingParty)
+                .Select(r => new CachedToken($"XBL3.0 x={r.Uhs};{r.Token}", r.Xid, r.ExpiresAt))
                 .DistinctBy(t => t.AuthorizationHeader)
                 .Where(t => t.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(2))
                 .OrderByDescending(t => t.ExpiresAt)
                 .ToList();
-        }
 
         /// <summary>
         /// Returns the freshest cached spoof authorization belonging to the signed-in account
@@ -118,16 +127,18 @@ namespace XAU.Services.Spoofer
             return match;
         }
 
-        internal static CachedToken? ParseRecord(byte[] decrypted)
+        private static string RecordText(JsonElement e, string name) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+        internal static DecryptedRecord? ParseDecryptedRecord(byte[] decrypted)
         {
             using var doc = JsonDocument.Parse(decrypted);
             var root = doc.RootElement;
-
-            static string Text(JsonElement e, string name) =>
-                e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
-
-            if (Text(root, "IdentityType") != "Xtoken" || Text(root, "RelyingParty") != PresenceRelyingParty)
+            if (root.ValueKind != JsonValueKind.Object)
                 return null;
+
+            string Text(JsonElement e, string name) => RecordText(e, name);
+
             if (!root.TryGetProperty("TokenData", out var tokenData) || tokenData.ValueKind != JsonValueKind.Object)
                 return null;
 
@@ -155,7 +166,98 @@ namespace XAU.Services.Spoofer
             if (uhs.Length == 0 || xid.Length == 0)
                 return null;
 
-            return new CachedToken($"XBL3.0 x={uhs};{token}", xid, expiresAt);
+            return new DecryptedRecord(Text(root, "IdentityType"), Text(root, "RelyingParty"), token, expiresAt, uhs, xid);
+        }
+
+        private const string AuthUserRelyingParty = "http://auth.xboxlive.com";
+        private const string EventsRelyingParty = "http://events.xboxlive.com";
+
+        private static readonly HttpClient XstsClient = new() { Timeout = TimeSpan.FromSeconds(20) };
+
+        /// <summary>
+        /// Mints an events-party authorization from the cache's user token (Utoken,
+        /// http://auth.xboxlive.com): verifies the account via an xboxlive.com identity
+        /// exchange, then exchanges the same user token to http://events.xboxlive.com.
+        /// Returns the "XBL3.0 x={uhs};{token}" header value and the grant expiry, or null
+        /// when the cache holds no usable user token for this account (400/401 exchanges
+        /// mean the cached user token is stale -- Gaming Services rotates it in that case).
+        /// </summary>
+        public static async Task<CachedToken?> GetEventsTokenAsync(string xuid, Action<string>? progress = null)
+        {
+            if (string.IsNullOrWhiteSpace(xuid))
+                return null;
+
+            var userTokens = DecryptRecords(progress)
+                .Where(r => r.IdentityType == "Utoken" && r.RelyingParty == AuthUserRelyingParty && r.Xid == xuid)
+                .Where(r => r.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(2))
+                .OrderByDescending(r => r.ExpiresAt)
+                .ToList();
+            if (userTokens.Count == 0)
+            {
+                progress?.Invoke("no usable user token in the Gaming Services cache");
+                DiagLog.Write("[EVENTS] Gaming Services cache: no future-dated Utoken for this account");
+                return null;
+            }
+
+            foreach (var record in userTokens)
+            {
+                using var identity = await ExchangeAsync(record.Token, PresenceRelyingParty);
+                if (identity == null)
+                    continue;
+
+                // The identity exchange must be the SAME account, then the uhs for the header
+                // comes from the identity grant's DisplayClaims (authoritative, not the cache).
+                string uhs = "", xid = "";
+                if (identity.RootElement.TryGetProperty("DisplayClaims", out var dc) &&
+                    dc.TryGetProperty("xui", out var xui))
+                {
+                    JsonElement claim = xui.ValueKind == JsonValueKind.Array && xui.GetArrayLength() > 0 ? xui[0] : xui;
+                    uhs = RecordText(claim, "uhs");
+                    xid = RecordText(claim, "xid");
+                }
+                if (uhs.Length == 0 || !string.Equals(xid, xuid, StringComparison.OrdinalIgnoreCase))
+                {
+                    DiagLog.Write("[EVENTS] Gaming Services cache user token belongs to another account; skipping");
+                    continue;
+                }
+
+                using var events = await ExchangeAsync(record.Token, EventsRelyingParty);
+                if (events == null)
+                {
+                    DiagLog.Write("[EVENTS] events-party exchange failed for the cached user token");
+                    return null;
+                }
+
+                string eventToken = RecordText(events.RootElement, "Token");
+                string notAfter = RecordText(events.RootElement, "NotAfter");
+                if (eventToken.Length == 0 || !DateTimeOffset.TryParse(notAfter, out var expiresAt) ||
+                    expiresAt <= DateTimeOffset.UtcNow.AddMinutes(2))
+                {
+                    DiagLog.Write("[EVENTS] events-party grant missing or already expired");
+                    return null;
+                }
+
+                DiagLog.Write($"[EVENTS] events token minted from Gaming Services cache (expires {expiresAt:u})");
+                return new CachedToken($"XBL3.0 x={uhs};{eventToken}", xuid, expiresAt);
+            }
+            return null;
+        }
+
+        private static async Task<JsonDocument?> ExchangeAsync(string userToken, string relyingParty)
+        {
+            var body = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Properties = new { SandboxId = "RETAIL", UserTokens = new[] { userToken } },
+                RelyingParty = relyingParty,
+                TokenType = "JWT"
+            });
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await XstsClient.PostAsync("https://xsts.auth.xboxlive.com/xsts/authorize", content);
+            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
+                return null;
+            if (!response.IsSuccessStatusCode)
+                throw new HttpRequestException($"Xbox authentication returned HTTP {(int)response.StatusCode}.");
+            return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         }
 
         private static byte[]? Unprotect(byte[] blob)
