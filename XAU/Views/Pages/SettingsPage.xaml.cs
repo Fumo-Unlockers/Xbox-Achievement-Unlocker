@@ -56,7 +56,7 @@ namespace XAU.Views.Pages
                     {
                         _snackbarService.Show(
                             "Events Token Not Found",
-                            "Could not find events token. Try flipping a card in Solitaire, then retry.",
+                            "Could not fetch the events token. Open the Xbox app or a game, then retry.",
                             ControlAppearance.Caution,
                             new SymbolIcon(SymbolRegular.Warning24));
                     }
@@ -65,7 +65,8 @@ namespace XAU.Views.Pages
             _tokenRefreshTimer.Start();
 
             // Live capture status: 1s poll while a manual grab runs, so the countdown
-            // ("PLAY SOLITAIRE NOW - flip cards! 12s...") is visible in the status line.
+            // ("Capturing in progress - open the Xbox app if this persists... 12s...")
+            // is visible in the status line.
             _captureStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _captureStatusTimer.Tick += (_, _) =>
             {
@@ -157,7 +158,7 @@ namespace XAU.Views.Pages
 
             _snackbarService.Show(
                 "Scanning...",
-                "Launching Solitaire and scanning for events token. Flip a card to speed it up.",
+                "Fetching the events token (cache first, then a short network capture).",
                 ControlAppearance.Info,
                 new SymbolIcon(SymbolRegular.Search24)
             );
