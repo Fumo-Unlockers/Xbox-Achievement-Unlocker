@@ -95,7 +95,40 @@ namespace XauSpoofCli
             var startedUtc = DateTime.UtcNow;
             while (!ct.IsCancellationRequested)
             {
-                var result = await client.RunChainAsync(token, xuid, title, ct);
+                // Prefer the store-app token from the Gaming Services auth cache, re-read every
+                // heartbeat (records carry their own NotAfter): presence-heartbeat accepts only
+                // that token class; the passed --token ticket is the fallback.
+                string activeToken = token;
+                try
+                {
+                    var cached = GamingServicesTokenSource.GetSpoofToken(xuid);
+                    if (cached != null)
+                    {
+                        activeToken = cached.AuthorizationHeader;
+                        Console.WriteLine($"{DateTime.Now:HH:mm:ss} using Gaming Services cache token (expires {cached.ExpiresAt:HH:mm:ss})");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"{DateTime.Now:HH:mm:ss} no Gaming Services cache token for this account; using the passed token");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"{DateTime.Now:HH:mm:ss} cache read failed ({ex.GetType().Name}); using the passed token");
+                }
+
+                var result = await client.RunChainAsync(activeToken, xuid, title, ct);
+                if (!result.Success)
+                {
+                    // One retry with the other token class before giving up: a 403 on the cache
+                    // token may still pass with the pasted token and vice versa.
+                    string retryToken = ReferenceEquals(activeToken, token) ? TryFreshCacheToken(xuid) ?? activeToken : token;
+                    if (retryToken != activeToken)
+                    {
+                        Console.WriteLine($"{DateTime.Now:HH:mm:ss} chain failed on the first token; retrying with the fallback token");
+                        result = await client.RunChainAsync(retryToken, xuid, title, ct);
+                    }
+                }
                 if (result.Success)
                 {
                     Console.WriteLine($"{DateTime.Now:HH:mm:ss} heartbeat OK via {result.Winning!.Name} (next in 300s)");
@@ -111,9 +144,22 @@ namespace XauSpoofCli
                 catch (OperationCanceledException) { }
             }
             Console.WriteLine($"spoof ended at {DateTime.Now:HH:mm:ss} (ran {(DateTime.UtcNow - startedUtc).TotalMinutes:F1} min); sending stop...");
-            await client.StopAsync(token, xuid, CancellationToken.None);
+            // Best-effort stop with both token classes: whichever set the presence must clear it.
+            try { await client.StopAsync(token, xuid, CancellationToken.None); } catch { }
+            if (token != null)
+            {
+                string? fresh = TryFreshCacheToken(xuid);
+                if (fresh != null && fresh != token)
+                    try { await client.StopAsync(fresh, xuid, CancellationToken.None); } catch { }
+            }
             Console.WriteLine("stop sent");
             return 0;
+        }
+
+        private static string? TryFreshCacheToken(string xuid)
+        {
+            try { return GamingServicesTokenSource.GetSpoofToken(xuid)?.AuthorizationHeader; }
+            catch { return null; }
         }
 
         private static async Task<(PresenceSpoofClient client, string? token, string? xuid)> SetupAsync(
@@ -122,6 +168,21 @@ namespace XauSpoofCli
             var client = new PresenceSpoofClient();
             string token = PresenceSpoofClient.SanitizeXauth(tokenArg);
             string? xuid = xuidArg;
+
+            // No token and no XUID: take the freshest store-app token from the Gaming Services
+            // auth cache together with its own xid. This is the same source the GUI app uses.
+            if (string.IsNullOrEmpty(token) && string.IsNullOrWhiteSpace(xuid))
+            {
+                var cached = GamingServicesTokenSource.GetSpoofTokenAnyAccount();
+                if (cached == null)
+                {
+                    Console.WriteLine("ERROR: no --token / XAU_XAUTH, no --xuid, and the Gaming Services cache holds no usable token.");
+                    return (client, null, null);
+                }
+                Console.WriteLine($"using Gaming Services cache token for xid={cached.Xuid} (expires {cached.ExpiresAt:HH:mm:ss})");
+                return (client, cached.AuthorizationHeader, cached.Xuid);
+            }
+
             if (string.IsNullOrEmpty(token))
             {
                 Console.WriteLine("ERROR: no --token / XAU_XAUTH given. Tokens are never read from the Xbox app's memory; pass one explicitly.");

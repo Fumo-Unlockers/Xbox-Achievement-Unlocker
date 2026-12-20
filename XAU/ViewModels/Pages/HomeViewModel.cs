@@ -33,7 +33,7 @@ namespace XAU.ViewModels.Pages
 
     public partial class HomeViewModel : ObservableObject, INavigationAware
     {
-        public static string ToolVersion = "26.12.18";
+        public static string ToolVersion = "26.12.19.1";
         public static string EventsVersion = "1.0";
 
         //attach vars
@@ -979,6 +979,11 @@ namespace XAU.ViewModels.Pages
         private static DateTime _eventsTokenObtainedAt = DateTime.MinValue;
         private static string _eventsUserHash = null;
 
+        // Real expiry of the current events grant when it was minted from the Gaming Services
+        // cache (the grant carries its own NotAfter). DateTime.MinValue = unknown (persisted or
+        // captured token), in which case only the 23h age rule drives the refresh.
+        private static DateTime _eventsGrantExpiresAt = DateTime.MinValue;
+
         internal static bool TryApplyCapturedEventsToken(string? captured, ref string? current,
             ref DateTime obtainedAtUtc, DateTime nowUtc)
         {
@@ -1076,6 +1081,7 @@ namespace XAU.ViewModels.Pages
                     EventsLog("Cached events token belongs to a different account -- discarding and re-grabbing.");
                     AchievementsViewModel.EventsToken = null;
                     _eventsTokenObtainedAt = DateTime.MinValue;
+                    _eventsGrantExpiresAt = DateTime.MinValue;
                     PersistEventsToken();
                     continue;
                 }
@@ -1083,12 +1089,20 @@ namespace XAU.ViewModels.Pages
                 var tokenAge = DateTime.UtcNow - _eventsTokenObtainedAt;
                 bool isExpired = !isEmpty && isValid && tokenAge > EventsTokenMaxAge;
 
-                EventsLog($"Check: empty={isEmpty}, valid={isValid}, age={tokenAge.TotalMinutes:F0}m, expired={isExpired}");
+                // The cache-minted grant carries its own short NotAfter; refresh BEFORE it dies
+                // instead of letting a heartbeat hit a dead grant for up to one check interval.
+                bool grantNearExpiry = !isEmpty && isValid &&
+                    _eventsGrantExpiresAt != DateTime.MinValue &&
+                    DateTime.UtcNow > _eventsGrantExpiresAt.Subtract(EventsTokenCheckInterval + TimeSpan.FromMinutes(2));
 
-                if (isEmpty || !isValid || isExpired)
+                EventsLog($"Check: empty={isEmpty}, valid={isValid}, age={tokenAge.TotalMinutes:F0}m, expired={isExpired}, grantNearExpiry={grantNearExpiry}");
+
+                if (isEmpty || !isValid || isExpired || grantNearExpiry)
                 {
                     if (isExpired)
                         EventsLog($"Token expired (age: {tokenAge.TotalMinutes:F0}m > {EventsTokenMaxAge.TotalMinutes:F0}m), refreshing...");
+                    else if (grantNearExpiry)
+                        EventsLog($"Grant expires {_eventsGrantExpiresAt:HH:mm:ss} (within the check interval), refreshing early...");
                     else
                         EventsLog("Token missing/invalid, refreshing...");
 
@@ -1116,8 +1130,9 @@ namespace XAU.ViewModels.Pages
                                     ref _eventsTokenObtainedAt, DateTime.UtcNow))
                             {
                                 _eventsUserHash = XUIDOnly;
+                                _eventsGrantExpiresAt = cacheGrant.ExpiresAt.UtcDateTime;
                                 PersistEventsToken();
-                                EventsLog("Events token minted from Gaming Services cache.");
+                                EventsLog($"Events token minted from Gaming Services cache (grant expires {cacheGrant.ExpiresAt:HH:mm:ss}).");
                             }
                         }
                         EventsLog($"Sleeping {EventsTokenCheckInterval.TotalMinutes:F0}m...");
@@ -1159,6 +1174,7 @@ namespace XAU.ViewModels.Pages
                                         ref _eventsTokenObtainedAt, DateTime.UtcNow))
                                 {
                                     _eventsUserHash = XUIDOnly;
+                                    _eventsGrantExpiresAt = DateTime.MinValue; // captured token: grant expiry unknown
                                     PersistEventsToken();
                                     EventsLog("Auto capture success (Solitaire telemetry burst).");
                                     break;
@@ -1369,6 +1385,7 @@ namespace XAU.ViewModels.Pages
                                     ref _eventsTokenObtainedAt, DateTime.UtcNow))
                             {
                                 _eventsUserHash = XUIDOnly;
+                                _eventsGrantExpiresAt = cacheGrant.ExpiresAt.UtcDateTime;
                                 PersistEventsToken();
                                 EventsLog("Events token minted from Gaming Services cache.");
                             }
@@ -1387,6 +1404,7 @@ namespace XAU.ViewModels.Pages
                                 ref _eventsTokenObtainedAt, DateTime.UtcNow))
                         {
                             _eventsUserHash = XUIDOnly;
+                            _eventsGrantExpiresAt = DateTime.MinValue; // captured token: grant expiry unknown
                             PersistEventsToken();
                         }
                     }
@@ -1972,19 +1990,24 @@ namespace XAU.ViewModels.Pages
                     return;
 
                 // Settings are not loaded yet, so read the stored version straight from the file.
-                string? storedVersion = null;
+                XAUSettings? stored = null;
                 if (File.Exists(SettingsFilePath))
                 {
                     try
                     {
-                        storedVersion = JsonConvert.DeserializeObject<XAUSettings>(File.ReadAllText(SettingsFilePath))?.ToolVersion;
+                        stored = JsonConvert.DeserializeObject<XAUSettings>(File.ReadAllText(SettingsFilePath));
                     }
                     catch (Exception ex)
                     {
                         DiagLog.Write($"[RESET] could not read stored ToolVersion: {ex.GetType().Name}: {ex.Message}");
                     }
                 }
-                if (storedVersion == currentVersion)
+                // The reset runs BEFORE LoadSettings enables DiagLog, so enable it from the
+                // stored settings here or the [RESET] decision lines never reach the log.
+                if (stored != null)
+                    DiagLog.Enabled = stored.EnableDiagnosticsLog;
+                string? storedVersion = stored?.ToolVersion;
+                if (StoredVersionMatchesCurrent(storedVersion, currentVersion))
                     return;
 
                 string xauPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU");
@@ -2017,12 +2040,6 @@ namespace XAU.ViewModels.Pages
                 {
                     lock (SettingsWriteLock)
                     {
-                        XAUSettings? stored = null;
-                        try
-                        {
-                            stored = JsonConvert.DeserializeObject<XAUSettings>(File.ReadAllText(SettingsFilePath));
-                        }
-                        catch { }
                         if (stored != null)
                         {
                             stored.ToolVersion = currentVersion;
@@ -2036,6 +2053,37 @@ namespace XAU.ViewModels.Pages
             catch (Exception ex)
             {
                 DiagLog.Write($"[RESET] version-change reset failed: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Version match for the cache reset. Old builds wrote display strings ("XAU - 26.12.18.0")
+        /// into settings.json, so find the version token on each side and compare major.minor.build
+        /// (the ".0" revision padding must not mismatch). No parsable version on either side falls
+        /// back to an exact string compare.
+        /// </summary>
+        internal static bool StoredVersionMatchesCurrent(string? stored, string current)
+        {
+            var storedV = ExtractVersion(stored);
+            var currentV = ExtractVersion(current);
+            if (storedV == null || currentV == null)
+                return string.Equals(stored?.Trim(), current.Trim(), StringComparison.Ordinal);
+            return storedV.Major == currentV.Major
+                && storedV.Minor == currentV.Minor
+                && storedV.Build == currentV.Build;
+
+            static System.Version? ExtractVersion(string? text)
+            {
+                if (string.IsNullOrWhiteSpace(text))
+                    return null;
+                foreach (string part in text.Split(' ', '-', '—'))
+                {
+                    string candidate = part.Trim();
+                    if (candidate.Length > 0 && char.IsDigit(candidate[0]) &&
+                        System.Version.TryParse(candidate, out var parsed) && parsed.Major >= 20)
+                        return parsed; // XAU versions are YY.MM.DD; reject stray small numbers
+                }
+                return null;
             }
         }
 

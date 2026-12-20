@@ -16,6 +16,7 @@ using Wpf.Ui.Contracts;
 using Wpf.Ui.Controls;
 using Wpf.Ui.Services;
 using XAU.Services;
+using XAU.Services.Spoofer;
 using XAU.Util.Diagnostics;
 using XAU.Util.Logging;
 using XAU.Views.Pages;
@@ -247,6 +248,45 @@ namespace XAU.ViewModels.Pages
         internal Func<TimeSpan, CancellationToken, Task> AuthRecoveryDelayAsync { get; set; } = Task.Delay;
         internal TimeSpan AuthRecoveryTimeout { get; set; } = TimeSpan.FromSeconds(60);
 
+        // Store-app token watch (the 403 recovery). Probes the Gaming Services auth cache the
+        // same way the heartbeat's own fallback does; seams keep tests off the real cache.
+        internal Func<string, GamingServicesTokenSource.CachedToken?> CacheTokenProbe { get; set; } =
+            xuid => GamingServicesTokenSource.GetSpoofToken(xuid);
+        internal Func<TimeSpan, CancellationToken, Task> CacheWatchDelayAsync { get; set; } = Task.Delay;
+
+        /// <summary>
+        /// Polls the Gaming Services cache until a usable store-app token for this account appears.
+        /// Waits `firstDelay` BEFORE the first probe (rate-limit 429s masquerade as 403s: without
+        /// the settle delay a cache hit resumes the heartbeat instantly and the loop hammers the
+        /// endpoint). Later polls wait 30s. Returns true when one was found; false only when the
+        /// run ended.
+        /// </summary>
+        private async Task<bool> WatchForStoreTokenAsync(string xuid, CancellationTokenSource run, Action<string> progress, TimeSpan firstDelay)
+        {
+            await CacheWatchDelayAsync(firstDelay, run.Token);
+            while (IsCurrentRun(run))
+            {
+                GamingServicesTokenSource.CachedToken? probe = null;
+                try
+                {
+                    probe = await Task.Run(() => CacheTokenProbe(xuid), run.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return false;
+                }
+                catch (Exception ex)
+                {
+                    DiagLog.Write($"[SPOOF] cache watch probe failed: {ex.GetType().Name}: {ex.Message}");
+                }
+                if (probe != null)
+                    return true;
+                progress("no usable Xbox store token in the Gaming Services cache yet. Open the Xbox app and make sure your account is signed in. Checking again in 30 seconds...");
+                await CacheWatchDelayAsync(TimeSpan.FromSeconds(30), run.Token);
+            }
+            return false;
+        }
+
         [RelayCommand(AllowConcurrentExecutions = true)]
         public async Task SpooferButtonClicked()
         {
@@ -457,6 +497,7 @@ namespace XAU.ViewModels.Pages
             var watch = Stopwatch.StartNew();
             string xuid = HomeViewModel.XUIDOnly;
             int failures = 0;
+            int watchRetries = 0;
             bool attemptedAuthRecovery = false;
             TimeSpan nextHeartbeat = TimeSpan.Zero;
             try
@@ -482,6 +523,7 @@ namespace XAU.ViewModels.Pages
                             if (!IsCurrentRun(run))
                                 break;
                             failures = 0;
+                            watchRetries = 0;
                             nextHeartbeat = watch.Elapsed + TimeSpan.FromMinutes(5);
                         }
                         catch (OperationCanceledException) when (run.IsCancellationRequested)
@@ -532,15 +574,33 @@ namespace XAU.ViewModels.Pages
                                 continue;
                             }
 
+                            if (status == HttpStatusCode.Forbidden)
+                            {
+                                // The 403 got here only because the API already tried the OAuth
+                                // token, the Gaming Services cache and ETW and none worked this
+                                // tick. Do not stop the spoofer: watch the cache and resume the
+                                // heartbeat the moment a usable store-app token appears. Escalating
+                                // cooldown first: rate-limit 429s look like 403s and an instant
+                                // resume would hammer the endpoint.
+                                DiagLog.Write("[SPOOF] heartbeat 403 Forbidden: entering cache watch (resumes automatically)");
+                                TimeSpan watchBackoff = TimeSpan.FromSeconds(Math.Min(30 * Math.Pow(2, watchRetries), 300));
+                                watchRetries = Math.Min(watchRetries + 1, 4);
+                                SpoofingText = "Spoofing paused: the Xbox presence server rejected every token XAU had. XAU keeps checking for a new store-app token and resumes by itself...";
+                                bool tokenBack = await WatchForStoreTokenAsync(
+                                    xuid, run, p => SpoofingText = $"Spoofing paused: {p}", watchBackoff);
+                                if (!IsCurrentRun(run) || !tokenBack)
+                                    break;
+                                DiagLog.Write("[SPOOF] store-app token available again; resuming heartbeats");
+                                failures = 0;
+                                nextHeartbeat = watch.Elapsed;
+                                continue;
+                            }
+
                             failures++;
                             DiagLog.Write($"[SPOOF] heartbeat failed ({failures} consecutive): {ex.GetType().Name}: {ex.Message}");
-                            if (status == HttpStatusCode.Forbidden)
-                                DiagLog.Write("[SPOOF] heartbeat 403 Forbidden: presence rejected this request; authorization cause is not established.");
-                            if (status == HttpStatusCode.Forbidden || failures >= 3)
+                            if (failures >= 3)
                             {
-                                AbortSpoofing(run, status == HttpStatusCode.Forbidden
-                                    ? "Spoofing Stopped: heartbeat rejected (403 Forbidden). Check authorization or try another sign-in method."
-                                    : "Spoofing Stopped: heartbeats failing. Check authorization or network and try again.");
+                                AbortSpoofing(run, "Spoofing Stopped: heartbeats failing. Check authorization or network and try again.");
                                 break;
                             }
                             nextHeartbeat = watch.Elapsed + TimeSpan.FromSeconds(1);
