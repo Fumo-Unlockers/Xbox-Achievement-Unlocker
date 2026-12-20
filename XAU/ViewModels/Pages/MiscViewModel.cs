@@ -255,11 +255,10 @@ namespace XAU.ViewModels.Pages
         internal Func<TimeSpan, CancellationToken, Task> CacheWatchDelayAsync { get; set; } = Task.Delay;
 
         /// <summary>
-        /// Polls the Gaming Services cache until a usable store-app token for this account appears.
-        /// Waits `firstDelay` BEFORE the first probe (rate-limit 429s masquerade as 403s: without
-        /// the settle delay a cache hit resumes the heartbeat instantly and the loop hammers the
-        /// endpoint). Later polls wait 30s. Returns true when one was found; false only when the
-        /// run ended.
+        /// Polls the Gaming Services cache until a usable store-app token for this account
+        /// appears. Waits `firstDelay` before the first probe (rate-limit 429s masquerade as
+        /// 403s; without the settle delay the loop hammers the endpoint), then 30s per poll.
+        /// True when one was found; false only when the run ended.
         /// </summary>
         private async Task<bool> WatchForStoreTokenAsync(string xuid, CancellationTokenSource run, Action<string> progress, TimeSpan firstDelay)
         {
@@ -576,12 +575,10 @@ namespace XAU.ViewModels.Pages
 
                             if (status == HttpStatusCode.Forbidden)
                             {
-                                // The 403 got here only because the API already tried the OAuth
-                                // token, the Gaming Services cache and ETW and none worked this
-                                // tick. Do not stop the spoofer: watch the cache and resume the
-                                // heartbeat the moment a usable store-app token appears. Escalating
-                                // cooldown first: rate-limit 429s look like 403s and an instant
-                                // resume would hammer the endpoint.
+                                // The API already tried the OAuth token, the cache and ETW this
+                                // tick and got nothing usable. Watch the cache and resume the
+                                // heartbeat when a token appears; escalating cooldown first,
+                                // because rate-limit 429s masquerade as 403s.
                                 DiagLog.Write("[SPOOF] heartbeat 403 Forbidden: entering cache watch (resumes automatically)");
                                 TimeSpan watchBackoff = TimeSpan.FromSeconds(Math.Min(30 * Math.Pow(2, watchRetries), 300));
                                 watchRetries = Math.Min(watchRetries + 1, 4);

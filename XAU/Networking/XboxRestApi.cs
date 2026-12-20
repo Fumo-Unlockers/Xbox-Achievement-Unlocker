@@ -394,13 +394,11 @@ public class XboxRestAPI
         }
 
         // Presence/heartbeat requires the title/device claim set only the store app's
-        // own token carries. Primary source: the Gaming Services auth cache on disk --
-        // the same store-app token class, with its own expiry, no ETW windows needed.
-        // Last-resort fallback: the ETW capture over the Xbox app's traffic.
-        // Both sources RUN the chain themselves: a true return means the spoof is already
-        // applied. Do NOT run the chain again here -- a redundant pass re-POSTs the same
-        // title seconds later and trips the presence rate limit, which masks the success
-        // as a 429 failure.
+        // own token carries. Primary source: the Gaming Services auth cache on disk;
+        // last resort, the ETW capture. Both run the chain themselves and return true
+        // once the spoof is applied; never run the chain again here. A second pass
+        // re-POSTs the same title and trips the presence rate limit, which turns a
+        // success into a 429 failure.
         if (await TrySpoofWithStoreTokenAsync(xuid, spoofedTitleId, cancellationToken, progress))
             return;
 

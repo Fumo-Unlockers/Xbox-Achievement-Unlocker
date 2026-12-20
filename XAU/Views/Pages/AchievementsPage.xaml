@@ -32,9 +32,8 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <!-- Star width: the spoofer status wraps INSIDE the space left of the Unlock All
-                     buttons instead of widening this column and pushing them off-screen (the old
-                     Auto width made a long status string make Unlock All / Auto-Unlock vanish). -->
+                <!-- Star width: the spoofer status wraps instead of widening the column
+                     and pushing Unlock All / Auto-Unlock off-screen. -->
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -99,9 +98,7 @@
                 TextAlignment="Right"
                 VerticalAlignment="Center"
                 TextWrapping="WrapWithOverflow"/>
-            <!-- Left, row 2: spoofer status. Star column width: long text wraps and the row
-                 grows downward; a short text shrinks the row back. Capped at 3 lines so a
-                 pathological string cannot eat the page. -->
+            <!-- Left, row 2: spoofer status; wraps, row grows and shrinks with it -->
             <TextBlock
                 Grid.Row="1"
                 Grid.Column="0"

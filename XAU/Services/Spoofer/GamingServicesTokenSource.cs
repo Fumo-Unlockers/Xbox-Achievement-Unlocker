@@ -129,7 +129,7 @@ namespace XAU.Services.Spoofer
 
         /// <summary>
         /// Returns the freshest future-dated xboxlive.com Xtoken from the cache together with its
-        /// own xid — for callers (the headless CLI) that do not know the account in advance.
+        /// own xid, for callers (the headless CLI) that do not know the account in advance.
         /// </summary>
         public static CachedToken? GetSpoofTokenAnyAccount(Action<string>? progress = null)
         {
