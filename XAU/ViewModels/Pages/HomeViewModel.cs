@@ -1106,41 +1106,65 @@ namespace XAU.ViewModels.Pages
                     else
                         EventsLog("Token missing/invalid, refreshing...");
 
-                    // PRIMARY: mint the events grant straight from the Gaming Services auth cache.
-                    // No Solitaire launch, no ETW trace, no waiting for telemetry -- the cache user
-                    // token is exchanged to the events party in seconds and carries its own expiry.
-                    GamingServicesTokenSource.CachedToken? cacheGrant = null;
+                    // PRIMARY: refresh the saved Microsoft session and exchange its access token
+                    // into an XSTS ticket for http://events.xboxlive.com, the same console/mobile
+                    // app flow. That relying party is the one the events pipeline validates; a
+                    // ticket for any other party is accepted by the telemetry endpoint but
+                    // silently dropped.
+                    bool exchangedFromMicrosoft = false;
                     try
                     {
-                        cacheGrant = GamingServicesTokenSource.GetEventsTokenAsync(HomeViewModel.XUIDOnly, msg => EventsLog(msg))
-                            .GetAwaiter().GetResult();
+                        MicrosoftOAuthResponse? savedOAuth = File.Exists(AuthFilePath) ? readSession() : null;
+                        if (savedOAuth != null && savedOAuth.Validate() && !string.IsNullOrEmpty(savedOAuth.RefreshToken))
+                        {
+                            int generation = Volatile.Read(ref _authGeneration);
+                            // Sync-over-async inside the dedicated worker thread, matching the
+                            // cache mint it replaces; the worker owns its thread, nothing else
+                            // awaits on it.
+                            var fresh = oauth.AuthenticateSilently(savedOAuth.RefreshToken!).GetAwaiter().GetResult();
+                            if (!IsCurrentAuthGeneration(generation))
+                                throw new InvalidOperationException("auth generation changed during the Microsoft refresh.");
+                            writeSession(fresh);
+                            if (string.IsNullOrWhiteSpace(fresh.AccessToken))
+                                throw new InvalidOperationException("Microsoft returned no access token.");
+                            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                            var grant = XAU.Services.EventTokenExchange.ExchangeAsync(http, fresh.AccessToken, XUIDOnly).GetAwaiter().GetResult();
+                            if (!IsCurrentAuthGeneration(generation))
+                                throw new InvalidOperationException("auth generation changed during the Xbox exchange.");
+                            lock (_authStateLock)
+                            {
+                                if (TryApplyCapturedEventsToken(grant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
+                                        ref _eventsTokenObtainedAt, DateTime.UtcNow))
+                                {
+                                    _eventsUserHash = XUIDOnly;
+                                    _eventsGrantExpiresAt = grant.ExpiresAt.UtcDateTime;
+                                    PersistEventsToken();
+                                    EventsLog($"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt:HH:mm:ss}).");
+                                    exchangedFromMicrosoft = true;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            EventsLog("No saved Microsoft session; the events exchange needs a login.");
+                        }
                     }
                     catch (Exception ex)
                     {
-                        EventsLog($"Gaming Services cache mint failed: {ex.GetType().Name}");
+                        EventsLog($"Events exchange failed ({ex.GetType().Name}: {ex.Message}); falling back to the capture flow.");
                     }
 
-                    if (cacheGrant != null)
+                    if (exchangedFromMicrosoft)
                     {
-                        int generation = Volatile.Read(ref _authGeneration);
-                        lock (_authStateLock)
-                        {
-                            if (IsCurrentAuthGeneration(generation) &&
-                                TryApplyCapturedEventsToken(cacheGrant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
-                                    ref _eventsTokenObtainedAt, DateTime.UtcNow))
-                            {
-                                _eventsUserHash = XUIDOnly;
-                                _eventsGrantExpiresAt = cacheGrant.ExpiresAt.UtcDateTime;
-                                PersistEventsToken();
-                                EventsLog($"Events token minted from Gaming Services cache (grant expires {cacheGrant.ExpiresAt:HH:mm:ss}).");
-                            }
-                        }
                         EventsLog($"Sleeping {EventsTokenCheckInterval.TotalMinutes:F0}m...");
                         Thread.Sleep(EventsTokenCheckInterval);
                         continue;
                     }
 
-                    // FALLBACK (cache empty for this account): the Solitaire ETW capture flow.
+                    // FALLBACK: the Solitaire ETW capture (the November flow). It yields the same
+                    // game-session token class the guide uses. The Gaming Services cache mint is
+                    // gone: its Utoken carries no xid and the events pipeline silently drops it
+                    // (200/acc:1, no crediting).
 
                     // Keep capturing until we get a token or settings change. Take the shared ETW gate
                     // (with a timeout so we can't wedge behind a long manual grab) so the auto worker and
@@ -1364,33 +1388,41 @@ namespace XAU.ViewModels.Pages
                         _eventsTokenObtainedAt = DateTime.MinValue;
                     }
 
-                    // PRIMARY: mint from the Gaming Services cache (see the auto worker comment).
-                    // Solitaire/ETW only runs when the cache has nothing usable for this account.
-                    GamingServicesTokenSource.CachedToken? cacheGrant = null;
+                    // PRIMARY: the same Microsoft-session exchange the auto worker uses (see its
+                    // comment for why the relying party matters).
                     try
                     {
-                        cacheGrant = await GamingServicesTokenSource.GetEventsTokenAsync(HomeViewModel.XUIDOnly, msg => EventsLog(msg));
+                        MicrosoftOAuthResponse? savedOAuth = File.Exists(AuthFilePath) ? readSession() : null;
+                        if (savedOAuth != null && savedOAuth.Validate() && !string.IsNullOrEmpty(savedOAuth.RefreshToken))
+                        {
+                            var fresh = await oauth.AuthenticateSilently(savedOAuth.RefreshToken!);
+                            if (!IsCurrentAuthGeneration(generation))
+                                return;
+                            writeSession(fresh);
+                            if (string.IsNullOrWhiteSpace(fresh.AccessToken))
+                                throw new InvalidOperationException("Microsoft returned no access token.");
+                            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                            var grant = await XAU.Services.EventTokenExchange.ExchangeAsync(http, fresh.AccessToken, HomeViewModel.XUIDOnly);
+                            if (!IsCurrentAuthGeneration(generation))
+                                return;
+                            lock (_authStateLock)
+                            {
+                                if (TryApplyCapturedEventsToken(grant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
+                                        ref _eventsTokenObtainedAt, DateTime.UtcNow))
+                                {
+                                    _eventsUserHash = XUIDOnly;
+                                    _eventsGrantExpiresAt = grant.ExpiresAt.UtcDateTime;
+                                    PersistEventsToken();
+                                    EventsLog($"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt:HH:mm:ss}).");
+                                }
+                            }
+                            return;
+                        }
+                        EventsLog("No saved Microsoft session; falling back to the capture flow.");
                     }
                     catch (Exception ex)
                     {
-                        EventsLog($"Gaming Services cache mint failed: {ex.GetType().Name}");
-                    }
-                    if (cacheGrant != null)
-                    {
-                        lock (_authStateLock)
-                        {
-                            if (!IsCurrentAuthGeneration(generation))
-                                return;
-                            if (TryApplyCapturedEventsToken(cacheGrant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
-                                    ref _eventsTokenObtainedAt, DateTime.UtcNow))
-                            {
-                                _eventsUserHash = XUIDOnly;
-                                _eventsGrantExpiresAt = cacheGrant.ExpiresAt.UtcDateTime;
-                                PersistEventsToken();
-                                EventsLog("Events token minted from Gaming Services cache.");
-                            }
-                        }
-                        return;
+                        EventsLog($"Events exchange failed ({ex.GetType().Name}: {ex.Message}); falling back to the capture flow.");
                     }
 
                     using var capture = CancellationTokenSource.CreateLinkedTokenSource(sessionToken);

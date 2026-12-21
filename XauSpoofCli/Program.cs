@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using XAU.Services.Spoofer;
@@ -45,6 +46,10 @@ namespace XauSpoofCli
                 {
                     case "probe": return await CmdProbe(tokenArg, xuidArg, title, cts.Token);
                     case "run": return await CmdRun(tokenArg, xuidArg, title, cts.Token);
+                    case "ach": return await CmdAchievements(tokenArg, xuidArg, title, cts.Token);
+                    case "watch": return await CmdWatchAchievements(tokenArg, xuidArg, title, cts.Token);
+                    case "fire": return await CmdFire(args, tokenArg, xuidArg, title, GetOption(args, "--ach"), cts.Token);
+                    case "firelive": return await CmdFireLive(tokenArg, xuidArg, title, GetOption(args, "--ach"), cts.Token);
                     case "stop": return await CmdStop(tokenArg, xuidArg, cts.Token);
                     default:
                         PrintUsage();
@@ -84,6 +89,79 @@ namespace XauSpoofCli
             await client.StopAsync(token, xuid, ct);
             Console.WriteLine("stop sent (all presence/heartbeat variants cleared)");
             return 0;
+        }
+
+        // GET the title's achievement list and print one line per achievement:
+        // "OK name" when unlocked, "lock name (progress)" otherwise. Exits 1 when the API
+        // rejects the token, so the watch loop can tell a quiet title from a failing one.
+        private static async Task<int> CmdAchievements(string? tokenArg, string? xuidArg, string title, CancellationToken ct)
+        {
+            var (_, token, xuid) = await SetupAsync(tokenArg, xuidArg, ct);
+            if (token == null || xuid == null) return 1;
+            return await FetchAchievements(token, xuid, title, ct) ? 0 : 1;
+        }
+
+        // ach every `interval` seconds; prints a line only for unlocks new since the last
+        // poll, so a long watch stays quiet until something actually unlocks.
+        private static async Task<int> CmdWatchAchievements(string? tokenArg, string? xuidArg, string title, CancellationToken ct)
+        {
+            var (_, token, xuid) = await SetupAsync(tokenArg, xuidArg, ct);
+            if (token == null || xuid == null) return 1;
+
+            var seen = new HashSet<string>();
+            while (!ct.IsCancellationRequested)
+            {
+                if (!await FetchAchievements(token, xuid, title, ct, seen)) break;
+                try { await Task.Delay(TimeSpan.FromSeconds(300), ct); }
+                catch (OperationCanceledException) { }
+            }
+            return 0;
+        }
+
+        private static readonly HttpClient Http = new HttpClient();
+
+        private static async Task<bool> FetchAchievements(string token, string xuid, string title, CancellationToken ct, HashSet<string>? seen = null)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get,
+                $"https://achievements.xboxlive.com/users/xuid({xuid})/achievements?titleId={title}&maxItems=100");
+            req.Headers.TryAddWithoutValidation("Authorization", token);
+            req.Headers.TryAddWithoutValidation("x-xbl-contract-version", "2");
+            req.Headers.TryAddWithoutValidation("Accept-Language", "en-US");
+            try
+            {
+                var resp = await Http.SendAsync(req, ct);
+                string body = await resp.Content.ReadAsStringAsync(ct);
+                if (resp.StatusCode != System.Net.HttpStatusCode.OK)
+                {
+                    Console.WriteLine($"{DateTime.Now:HH:mm:ss} achievements HTTP {(int)resp.StatusCode}: {Trunc(body, 200)}");
+                    return false;
+                }
+                var arr = Newtonsoft.Json.Linq.JToken.Parse(body)["achievements"] as Newtonsoft.Json.Linq.JArray
+                          ?? new Newtonsoft.Json.Linq.JArray();
+                foreach (var a in arr)
+                {
+                    string name = a.Value<string>("name") ?? a["name"]?.Value<string>("en-US") ?? "?";
+                    bool unlocked = (a["progressState"]?.ToString() ?? "") == "Achieved";
+                    string progress = a["progressState"]?.ToString() ?? "";
+                    string? when = a["progression"]?.Value<string>("timeUnlocked");
+                    string line = unlocked ? $"UNLOCKED {name} (at {when ?? "?"})" : $"locked  {name} ({progress})";
+                    if (seen == null)
+                    {
+                        Console.WriteLine(line);
+                        if (Environment.GetEnvironmentVariable("XAU_ACH_DEBUG") != null)
+                            Console.WriteLine(Trunc(a.ToString(), 700));
+                    }
+                    else if (unlocked && seen.Add(line))
+                        Console.WriteLine($"{DateTime.Now:HH:mm:ss} NEW {name}");
+                }
+                if (seen == null) Console.WriteLine($"total={arr.Count}");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss} achievements fetch failed: {ex.Message}");
+                return false;
+            }
         }
 
         private static async Task<int> CmdRun(string? tokenArg, string? xuidArg, string title, CancellationToken ct)
@@ -156,6 +234,226 @@ namespace XauSpoofCli
             return 0;
         }
 
+        // fire --ach ID: build the event payload for one achievement the same way the GUI's
+        // unlock button does (template + criteria replacements + time/seq/xuid) and POST it
+        // to OneCollector with the Gaming Services events token. For live recipe testing.
+        private static async Task<int> CmdFire(string[] args, string? tokenArg, string? xuidArg, string title, string? achId, CancellationToken ct)
+        {
+            // --use-spoof-token reads the presence Xtoken straight from the Gaming Services
+            // cache for the pinned account, so SetupAsync's token requirement doesn't apply.
+            string? xuid = xuidArg;
+            if (args.Contains("--use-spoof-token"))
+            {
+                if (string.IsNullOrWhiteSpace(xuid)) { Console.WriteLine("fire --use-spoof-token needs --xuid"); return 1; }
+            }
+            else
+            {
+                var (_, _, resolved) = await SetupAsync(tokenArg, xuidArg, ct);
+                if (resolved == null) return 1;
+                xuid = resolved;
+            }
+            if (string.IsNullOrWhiteSpace(achId))
+            {
+                Console.WriteLine("fire needs --ach <apiId>");
+                return 1;
+            }
+
+            // Prefer an explicitly passed token (XAU_XAUTH / --token): the classic pasted
+            // XBL3.0 ticket, for A/B-testing against the cache-minted Utoken.
+            GamingServicesTokenSource.CachedToken? eventsToken;
+            string evtSource;
+            if (args.Contains("--use-spoof-token"))
+            {
+                // Test mode: the Xbox app's own XBL3.0 presence token (the class November's
+                // release used as the events token) instead of the cache Utoken.
+                eventsToken = GamingServicesTokenSource.GetSpoofToken(xuid);
+                evtSource = "Gaming Services presence Xtoken (XBL3.0)";
+            }
+            else if (!string.IsNullOrWhiteSpace(tokenArg))
+            {
+                // The classic events token keeps its leading "x:" prefix (x:XBL3.0 x=...;...);
+                // SanitizeXauth would strip it, so trim only.
+                eventsToken = new GamingServicesTokenSource.CachedToken(tokenArg.Trim(), "", DateTimeOffset.MaxValue);
+                evtSource = "passed token";
+            }
+            else
+            {
+                eventsToken = await GamingServicesTokenSource.GetEventsTokenAsync(xuid, m => Console.WriteLine(m));
+                evtSource = "Gaming Services cache";
+            }
+            if (eventsToken == null)
+            {
+                Console.WriteLine("ERROR: no events token (no passed token and no usable cache Utoken)");
+                return 1;
+            }
+            Console.WriteLine($"events token source: {evtSource}");
+
+            string eventsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU", "Events");
+            string template = File.ReadAllText(Path.Combine(eventsDir, $"{title}.json"));
+            var data = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(eventsDir, "Data.json")));
+            var criteria = data[title]?["Achievements"]?[achId];
+            if (criteria == null)
+            {
+                Console.WriteLine($"ERROR: no criteria for achievement {achId} in Data.json");
+                return 1;
+            }
+
+            string body = template;
+            foreach (var entry in (Newtonsoft.Json.Linq.JObject)criteria)
+            {
+                var r = entry.Value!;
+                string type = r.Value<string>("ReplacementType") ?? "";
+                string target = r.Value<string>("Target") ?? "";
+                switch (type)
+                {
+                    case "Replace":
+                        body = body.Replace(target, r.Value<string>("Replacement") ?? "");
+                        break;
+                    case "RangeInt":
+                        body = body.Replace(target, new Random().Next(r.Value<int>("Min"), r.Value<int>("Max")).ToString());
+                        break;
+                    case "RangeFloat":
+                        body = body.Replace(target, ((float)(new Random().NextDouble() * (r.Value<float>("Max") - r.Value<float>("Min")) + r.Value<float>("Min"))).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        break;
+                    case "StupidFuckingLDAPTimestamp":
+                        body = body.Replace(target, DateTime.Now.ToFileTime().ToString());
+                        break;
+                    default:
+                        Console.WriteLine($"ERROR: unsupported replacement type {type}");
+                        return 1;
+                }
+            }
+            body = body.Replace("REPLACETIME", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", System.Globalization.CultureInfo.InvariantCulture));
+            body = body.Replace("REPLACESEQ", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
+            body = body.Replace("REPLACEXUID", xuid);
+            body = Newtonsoft.Json.Linq.JToken.Parse(body).ToString(Newtonsoft.Json.Formatting.None);
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, "https://v20.events.data.microsoft.com/OneCollector/1.0/")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/x-json-stream")
+            };
+            req.Headers.TryAddWithoutValidation("user-agent", "MSDW");
+            req.Headers.TryAddWithoutValidation("cache-control", "no-cache");
+            req.Headers.TryAddWithoutValidation("accept", "application/x-json-stream");
+            req.Headers.TryAddWithoutValidation("reliability-mode", "standard");
+            req.Headers.TryAddWithoutValidation("client-version", "EUTC-Windows-C++-no-10.0.22621.3296.amd64fre.ni_release.220506-1250-no");
+            req.Headers.TryAddWithoutValidation("apikey", "0890af88a9ed4cc886a14f5e174a2827-9de66c5e-f867-43a8-a7b8-e0ddd481cca4-7548,95c1f21d6cb047a09e7b423c1cb2222e-9965f07b-54fa-498e-9727-9e8d24dec39e-7027");
+            req.Headers.TryAddWithoutValidation("Client-Id", "NO_AUTH");
+            req.Headers.TryAddWithoutValidation("tickets", $"\"1\"=\"{eventsToken.AuthorizationHeader}\"");
+
+            var resp = await Http.SendAsync(req, ct);
+            string respBody = await resp.Content.ReadAsStringAsync(ct);
+            Console.WriteLine($"{DateTime.Now:HH:mm:ss} fired ach {achId}: HTTP {(int)resp.StatusCode} {Trunc(respBody, 200)}");
+            return resp.IsSuccessStatusCode ? 0 : 1;
+        }
+
+        // firelive --ach ID [--xuid N]: capture live traffic with the app's ETW machinery
+        // (needs admin: netsh/logman), resolve every candidate's account through the profile
+        // API, and only use the token that belongs to the requested account. Never fires with
+        // a token whose owner does not match --xuid.
+        private static async Task<int> CmdFireLive(string? tokenArg, string? xuidArg, string title, string? achId, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(achId))
+            {
+                Console.WriteLine("firelive needs --ach <apiId>");
+                return 1;
+            }
+            if (string.IsNullOrWhiteSpace(xuidArg))
+            {
+                Console.WriteLine("firelive needs --xuid (account pin - refuse to guess)");
+                return 1;
+            }
+            string targetXuid = xuidArg.Trim();
+
+            Console.WriteLine($"capturing 30s of live traffic (admin required)... play the game now");
+            var candidates = await XAU.Util.Etw.EtwTokenCapture.CaptureCandidates(30);
+            Console.WriteLine($"{candidates.Count} candidate(s) captured");
+            if (candidates.Count == 0) return 1;
+
+            var client = new PresenceSpoofClient();
+            string? matched = null;
+            int i = 0;
+            foreach (var raw in candidates)
+            {
+                i++;
+                string tok = PresenceSpoofClient.SanitizeXauth(raw);
+                if (string.IsNullOrEmpty(tok)) continue;
+                string? owner = await client.ResolveXuidAsync(tok, ct);
+                bool ok = owner == targetXuid;
+                Console.WriteLine($"candidate {i}: len={tok.Length} owner={(owner == null ? "unresolved" : "xid=" + owner[..Math.Min(4, owner.Length)] + "...(masked)")}{(ok ? " <= MATCH" : "")}");
+                if (ok) { matched = tok; break; }
+            }
+            if (matched == null)
+            {
+                Console.WriteLine("no captured token belongs to the pinned account; firing nothing");
+                return 1;
+            }
+            return await FireWithToken(matched, targetXuid, title, achId, ct);
+        }
+
+        // Shared tail of fire/firelive: build the payload for one achievement and POST it.
+        private static async Task<int> FireWithToken(string eventsToken, string xuid, string title, string achId, CancellationToken ct)
+        {
+            Console.WriteLine($"events token source: captured/passed (len={eventsToken.Length})");
+            string eventsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU", "Events");
+            string template = File.ReadAllText(Path.Combine(eventsDir, $"{title}.json"));
+            var data = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(eventsDir, "Data.json")));
+            var criteria = data[title]?["Achievements"]?[achId];
+            if (criteria == null)
+            {
+                Console.WriteLine($"ERROR: no criteria for achievement {achId} in Data.json");
+                return 1;
+            }
+
+            string body = template;
+            foreach (var entry in (Newtonsoft.Json.Linq.JObject)criteria)
+            {
+                var r = entry.Value!;
+                string type = r.Value<string>("ReplacementType") ?? "";
+                string target = r.Value<string>("Target") ?? "";
+                switch (type)
+                {
+                    case "Replace":
+                        body = body.Replace(target, r.Value<string>("Replacement") ?? "");
+                        break;
+                    case "RangeInt":
+                        body = body.Replace(target, new Random().Next(r.Value<int>("Min"), r.Value<int>("Max")).ToString());
+                        break;
+                    case "RangeFloat":
+                        body = body.Replace(target, ((float)(new Random().NextDouble() * (r.Value<float>("Max") - r.Value<float>("Min")) + r.Value<float>("Min"))).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        break;
+                    case "StupidFuckingLDAPTimestamp":
+                        body = body.Replace(target, DateTime.Now.ToFileTime().ToString());
+                        break;
+                    default:
+                        Console.WriteLine($"ERROR: unsupported replacement type {type}");
+                        return 1;
+                }
+            }
+            body = body.Replace("REPLACETIME", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", System.Globalization.CultureInfo.InvariantCulture));
+            body = body.Replace("REPLACESEQ", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
+            body = body.Replace("REPLACEXUID", xuid);
+            body = Newtonsoft.Json.Linq.JToken.Parse(body).ToString(Newtonsoft.Json.Formatting.None);
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, "https://v20.events.data.microsoft.com/OneCollector/1.0/")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/x-json-stream")
+            };
+            req.Headers.TryAddWithoutValidation("user-agent", "MSDW");
+            req.Headers.TryAddWithoutValidation("cache-control", "no-cache");
+            req.Headers.TryAddWithoutValidation("accept", "application/x-json-stream");
+            req.Headers.TryAddWithoutValidation("reliability-mode", "standard");
+            req.Headers.TryAddWithoutValidation("client-version", "EUTC-Windows-C++-no-10.0.22621.3296.amd64fre.ni_release.220506-1250-no");
+            req.Headers.TryAddWithoutValidation("apikey", "0890af88a9ed4cc886a14f5e174a2827-9de66c5e-f867-43a8-a7b8-e0ddd481cca4-7548,95c1f21d6cb047a09e7b423c1cb2222e-9965f07b-54fa-498e-9727-9e8d24dec39e-7027");
+            req.Headers.TryAddWithoutValidation("Client-Id", "NO_AUTH");
+            req.Headers.TryAddWithoutValidation("tickets", $"\"1\"=\"{eventsToken}\"");
+
+            var resp = await Http.SendAsync(req, ct);
+            string respBody = await resp.Content.ReadAsStringAsync(ct);
+            Console.WriteLine($"{DateTime.Now:HH:mm:ss} fired ach {achId} for pinned account: HTTP {(int)resp.StatusCode} {Trunc(respBody, 200)}");
+            return resp.IsSuccessStatusCode ? 0 : 1;
+        }
+
         private static string? TryFreshCacheToken(string xuid)
         {
             try { return GamingServicesTokenSource.GetSpoofToken(xuid)?.AuthorizationHeader; }
@@ -211,7 +509,7 @@ namespace XauSpoofCli
 
         private static void PrintUsage()
         {
-            Console.WriteLine("usage: XauSpoofCli probe [--title ID] --token T | env XAU_XAUTH [--xuid N] | run --title ID --token T [--interval S]");
+            Console.WriteLine("usage: XauSpoofCli probe [--title ID] | ach [--title ID] | watch [--title ID] | run --title ID [--interval S] | stop");
         }
 
         private static string Trunc(string s, int n) => s.Length <= n ? s : s.Substring(0, n) + "...";

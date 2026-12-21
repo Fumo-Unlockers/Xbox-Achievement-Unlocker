@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="XAU.Tests" />
+    <InternalsVisibleTo Include="XauSpoofCli" />
   </ItemGroup>
 
   <ItemGroup>
