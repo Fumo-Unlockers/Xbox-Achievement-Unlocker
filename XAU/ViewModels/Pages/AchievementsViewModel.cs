@@ -278,6 +278,10 @@ namespace XAU.ViewModels.Pages
             }
 
             string titleId = TitleIDOverride;
+            // A previous run's title may still be registered in presence (game switch, restart);
+            // clear it first or presence can reject the new title's chain for minutes.
+            if (!string.IsNullOrWhiteSpace(HomeViewModel.AutoSpoofedTitleID) && HomeViewModel.AutoSpoofedTitleID != "0")
+                await PresenceSpoofClient.ClearBestEffortAsync(HomeViewModel.XUIDOnly);
             HomeViewModel.AutoSpoofedTitleID = titleId;
             HomeViewModel.SpoofingStatus = 2;
             GameInfo = "Auto Spoofing";
@@ -299,6 +303,13 @@ namespace XAU.ViewModels.Pages
             HomeViewModel.SpoofingStatus = 0;
             HomeViewModel.AutoSpoofedTitleID = "0";
             GameInfo = reason;
+            // Match the manual spoofer's stop: clear the title from presence so it does not
+            // linger server-side and reject the next run.
+            _ = Task.Run(async () =>
+            {
+                try { await PresenceSpoofClient.ClearBestEffortAsync(HomeViewModel.XUIDOnly); }
+                catch { /* best effort */ }
+            });
         }
 
         public async Task Spoofing()
@@ -394,6 +405,10 @@ namespace XAU.ViewModels.Pages
                                 // heartbeat when a token appears; escalating cooldown first,
                                 // because rate-limit 429s masquerade as 403s.
                                 DiagLog.Write("[SPOOF] auto-spoof heartbeat 403 Forbidden: entering cache watch (resumes automatically)");
+                                // Clear the stale title registration before pausing: a title switch
+                                // is the usual trigger, and presence rejects the resume until the
+                                // old registration is gone.
+                                await PresenceSpoofClient.ClearBestEffortAsync(xuid, run.Token);
                                 TimeSpan watchBackoff = TimeSpan.FromSeconds(Math.Min(30 * Math.Pow(2, watchRetries), 300));
                                 watchRetries = Math.Min(watchRetries + 1, 4);
                                 GameInfo = "Auto Spoofing paused: the Xbox presence server rejected every token XAU had. XAU keeps checking for a new store-app token and resumes by itself...";

@@ -372,6 +372,11 @@ namespace XAU.ViewModels.Pages
                 return;
 
             string titleId = NewSpoofingID;
+            // A previous run's title (manual or auto) may still be registered in presence; clear
+            // it first or presence can reject this title's chain until the stale one ages out.
+            if (!string.IsNullOrWhiteSpace(HomeViewModel.SpoofedTitleID) && HomeViewModel.SpoofedTitleID != "0" ||
+                !string.IsNullOrWhiteSpace(HomeViewModel.AutoSpoofedTitleID) && HomeViewModel.AutoSpoofedTitleID != "0")
+                await PresenceSpoofClient.ClearBestEffortAsync(HomeViewModel.XUIDOnly);
             var run = new CancellationTokenSource();
             _spoofCts = run; // reserve the run before either info fetch can yield
             CurrentSpoofingID = titleId;
@@ -580,6 +585,7 @@ namespace XAU.ViewModels.Pages
                                 // heartbeat when a token appears; escalating cooldown first,
                                 // because rate-limit 429s masquerade as 403s.
                                 DiagLog.Write("[SPOOF] heartbeat 403 Forbidden: entering cache watch (resumes automatically)");
+                                await PresenceSpoofClient.ClearBestEffortAsync(xuid, run.Token);
                                 TimeSpan watchBackoff = TimeSpan.FromSeconds(Math.Min(30 * Math.Pow(2, watchRetries), 300));
                                 watchRetries = Math.Min(watchRetries + 1, 4);
                                 SpoofingText = "Spoofing paused: the Xbox presence server rejected every token XAU had. XAU keeps checking for a new store-app token and resumes by itself...";

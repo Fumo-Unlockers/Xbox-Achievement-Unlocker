@@ -5,6 +5,8 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using XAU.Util.Logging;
+using XAU.ViewModels.Pages;
 
 namespace XAU.Services.Spoofer
 {
@@ -183,6 +185,26 @@ namespace XAU.Services.Spoofer
                     // 404 = variant was never set; not an error.
                 }
                 catch { /* best effort */ }
+            }
+        }
+
+        /// <summary>
+        /// Clears the spoofed title from presence before a new spoof run or a resume: the old
+        /// title's registration lingers server-side otherwise, and presence then rejects the
+        /// next title's chain until the stale registration ages out. Tries the Gaming Services
+        /// cache token first, then the pasted XAuth; failures are logged, never thrown.
+        /// </summary>
+        public static async Task ClearBestEffortAsync(string xuid, CancellationToken ct = default)
+        {
+            var client = new PresenceSpoofClient();
+            string? cacheToken = null;
+            try { cacheToken = GamingServicesTokenSource.GetSpoofToken(xuid)?.AuthorizationHeader; }
+            catch (Exception ex) { DiagLog.Write($"[SPOOF] cache token unavailable for stop: {ex.GetType().Name}"); }
+            foreach (string token in new[] { cacheToken, HomeViewModel.XAUTH })
+            {
+                if (string.IsNullOrWhiteSpace(token)) continue;
+                DiagLog.Write("[SPOOF] sending presence stop (clear stale title)");
+                await client.StopAsync(token, xuid, ct);
             }
         }
     }
