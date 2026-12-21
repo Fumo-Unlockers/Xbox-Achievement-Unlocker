@@ -127,6 +127,22 @@ namespace XAU.Services.Spoofer
             return match;
         }
 
+        /// <summary>
+        /// Returns the freshest future-dated xboxlive.com Xtoken from the cache together with its
+        /// own xid, for callers (the headless CLI) that do not know the account in advance.
+        /// </summary>
+        public static CachedToken? GetSpoofTokenAnyAccount(Action<string>? progress = null)
+        {
+            var match = ReadTokens(progress).OrderByDescending(t => t.ExpiresAt).FirstOrDefault();
+            if (match == null)
+            {
+                progress?.Invoke("no future-dated xboxlive.com tokens in Gaming Services cache");
+                return null;
+            }
+            progress?.Invoke($"using Gaming Services cache token (expires {match.ExpiresAt:HH:mm:ss})");
+            return match;
+        }
+
         private static string RecordText(JsonElement e, string name) =>
             e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 

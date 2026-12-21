@@ -32,8 +32,10 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
+                <!-- Star width: the spoofer status wraps instead of widening the column
+                     and pushing Unlock All / Auto-Unlock off-screen. -->
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <!-- Left: TitleID Override + Search, compact -->
@@ -69,7 +71,7 @@
                         x:Name="SearchButton"
                         IsEnabled="{Binding ViewModel.TitleIDEnabled}"
                         Padding="10,5,8,5"
-                        Margin="10,0,5,0"
+                        Margin="10,0,0,0"
                         Content=""
                         HorizontalAlignment="Right"
                         Icon="{ui:SymbolIcon Search24}"
@@ -91,18 +93,19 @@
                 Grid.Row="0"
                 Grid.Column="1"
                 Margin="16,0,5,0"
+                MaxWidth="280"
                 Text="{Binding ViewModel.GameName}"
                 TextAlignment="Right"
                 VerticalAlignment="Center"
                 TextWrapping="WrapWithOverflow"/>
-            <!-- Left, row 2: spoofer status under the TitleID input -->
+            <!-- Left, row 2: spoofer status; wraps, row grows and shrinks with it -->
             <TextBlock
                 Grid.Row="1"
                 Grid.Column="0"
-                Margin="0,6,0,0"
+                Margin="0,6,8,0"
                 Text="{Binding ViewModel.GameInfo}"
                 TextWrapping="WrapWithOverflow"
-                VerticalAlignment="Center"/>
+                VerticalAlignment="Top"/>
 
             <!-- Right, row 2: unlock actions -->
             <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">

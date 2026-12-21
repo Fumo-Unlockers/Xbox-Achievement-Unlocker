@@ -394,20 +394,19 @@ public class XboxRestAPI
         }
 
         // Presence/heartbeat requires the title/device claim set only the store app's
-        // own token carries. Primary source: the Gaming Services auth cache on disk --
-        // the same store-app token class, with its own expiry, no ETW windows needed.
-        // Last-resort fallback: the ETW capture over the Xbox app's traffic.
-        string? appToken = await TryGetSpoofTokenAsync(xuid, spoofedTitleId, cancellationToken, progress);
-        if (appToken == null)
-        {
-            // Clean failure state (option 3): say exactly what is missing instead of retrying.
-            DiagLog.Write("[SPOOF] no usable store-app token (Gaming Services cache empty for this account and ETW capture found nothing); spoofer requires the Xbox app running and signed in");
-            throw new HttpRequestException(
-                "Presence spoofing requires the Xbox app (running and signed in); no store-app token was available.",
-                null, HttpStatusCode.Forbidden);
-        }
+        // own token carries. Primary source: the Gaming Services auth cache on disk;
+        // last resort, the ETW capture. Both run the chain themselves and return true
+        // once the spoof is applied; never run the chain again here. A second pass
+        // re-POSTs the same title and trips the presence rate limit, which turns a
+        // success into a 429 failure.
+        if (await TrySpoofWithStoreTokenAsync(xuid, spoofedTitleId, cancellationToken, progress))
+            return;
 
-        await RunSpoofChainAsync(appToken, xuid, spoofedTitleId, cancellationToken);
+        // Clean failure state (option 3): say exactly what is missing instead of retrying.
+        DiagLog.Write("[SPOOF] no usable store-app token (Gaming Services cache empty for this account and ETW capture found nothing); spoofer requires the Xbox app running and signed in");
+        throw new HttpRequestException(
+            "Presence spoofing requires the Xbox app (running and signed in); no store-app token was available.",
+            null, HttpStatusCode.Forbidden);
     }
 
     /// <summary>
@@ -421,11 +420,13 @@ public class XboxRestAPI
     internal static bool EtwFallbackEnabled = true;
 
     /// <summary>
-    /// Resolves a presence-capable store-app token: the Gaming Services auth cache first
-    /// (disk read, instant, carries its own expiry), then the ETW capture as a last resort
-    /// when the cache holds nothing usable for this account.
+    /// Resolves a presence-capable store-app token and applies the spoof chain with it:
+    /// the Gaming Services auth cache first (disk read, instant, carries its own expiry),
+    /// then the ETW capture as a last resort when the cache holds nothing usable for this
+    /// account. Returns true when the chain SUCCEEDED -- the spoof is already applied, so
+    /// callers must not run the chain again.
     /// </summary>
-    private async Task<string?> TryGetSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct, Action<string>? progress = null)
+    private async Task<bool> TrySpoofWithStoreTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct, Action<string>? progress = null)
     {
         var cached = await Task.Run(() => GamingServicesTokenSource.GetSpoofToken(xuid, progress), ct);
         if (cached != null)
@@ -434,7 +435,7 @@ public class XboxRestAPI
             {
                 await RunSpoofChainAsync(cached.AuthorizationHeader, xuid, spoofedTitleId, ct);
                 DiagLog.Write("[SPOOF] Gaming Services cache token accepted by presence");
-                return cached.AuthorizationHeader;
+                return true;
             }
             catch (HttpRequestException)
             {
@@ -442,18 +443,18 @@ public class XboxRestAPI
                 DiagLog.Write("[SPOOF] Gaming Services cache token rejected by presence; falling back to ETW capture");
             }
         }
-        return await TryGetEtwSpoofTokenAsync(xuid, spoofedTitleId, ct, progress);
+        return await TrySpoofWithEtwTokenAsync(xuid, spoofedTitleId, ct, progress);
     }
 
-    private async Task<string?> TryGetEtwSpoofTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct, Action<string>? progress = null)
+    private async Task<bool> TrySpoofWithEtwTokenAsync(string xuid, string spoofedTitleId, CancellationToken ct, Action<string>? progress = null)
     {
         if (!EtwFallbackEnabled)
-            return null;
+            return false;
         if (!IsXboxAppRunning())
         {
             DiagLog.Write("[SPOOF] Xbox app is not running; ETW capture skipped");
             progress?.Invoke("Xbox app not running");
-            return null;
+            return false;
         }
 
         // Record the app build next to the capture so a support trace shows which Xbox app
@@ -487,14 +488,14 @@ public class XboxRestAPI
             {
                 await RunSpoofChainAsync(sanitized, xuid, spoofedTitleId, ct);
                 DiagLog.Write("[SPOOF] ETW-captured app token accepted by presence");
-                return sanitized;
+                return true;
             }
             catch (HttpRequestException)
             {
                 // candidate authenticates but presence still rejects it; try the next one
             }
         }
-        return null;
+        return false;
     }
 
     private static bool IsXboxAppRunning()

@@ -170,7 +170,10 @@ namespace XAU.ViewModels.Pages
         private void InitializeViewModel()
         {
             LoadSettings();
-            ToolVersion = $"XAU - {GetAssemblyVersion()}";
+            // AppVersion holds the display string; ToolVersion stays the raw assembly
+            // version. The version-change cache reset compares it, so a display string
+            // here wiped Documents\XAU caches on every launch.
+            AppVersion = $"XAU - {GetAssemblyVersion()}";
             SettingsVersion = "2";
             _isInitialized = true;
 
