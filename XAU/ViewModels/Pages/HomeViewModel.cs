@@ -33,7 +33,7 @@ namespace XAU.ViewModels.Pages
 
     public partial class HomeViewModel : ObservableObject, INavigationAware
     {
-        public static string ToolVersion = "26.12.19.1";
+        public static string ToolVersion = "26.12.22";
         public static string EventsVersion = "1.0";
 
         //attach vars
@@ -989,7 +989,7 @@ namespace XAU.ViewModels.Pages
         {
             if (string.IsNullOrWhiteSpace(captured))
                 return false;
-            current = captured;
+            current = NormalizeEventsToken(captured);
             obtainedAtUtc = nowUtc;
             return true;
         }
@@ -1456,6 +1456,19 @@ namespace XAU.ViewModels.Pages
                     ManualScanRunning = false;
                 }
             });
+        }
+
+        /// <summary>
+        /// Returns the token in the full ticket form ("x:XBL3.0 x=<uhs>;...") that IsEventsTokenValid
+        /// and the telemetry tickets header expect. Idempotent: already-prefixed tokens pass through.
+        /// EtwTokenCapture.CleanToken strips the leading "x:" from captured tickets, and manually
+        /// pasted tokens often arrive without it, so both entry points normalize here.
+        /// </summary>
+        public static string NormalizeEventsToken(string token)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+                return token;
+            return token.StartsWith("XBL3.0 x=", StringComparison.Ordinal) ? "x:" + token : token;
         }
 
         /// <summary>
@@ -2179,7 +2192,7 @@ namespace XAU.ViewModels.Pages
                 var age = DateTime.UtcNow - settings.EventsTokenObtainedAt.Value;
                 if (age < EventsTokenMaxAge)
                 {
-                    AchievementsViewModel.EventsToken = settings.CachedEventsToken;
+                    AchievementsViewModel.EventsToken = NormalizeEventsToken(settings.CachedEventsToken!);
                     _eventsTokenObtainedAt = settings.EventsTokenObtainedAt.Value;
                     EventsLog($"Restored cached events token (age: {age.TotalHours:F1}h)");
                 }

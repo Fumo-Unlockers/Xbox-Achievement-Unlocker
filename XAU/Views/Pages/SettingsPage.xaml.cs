@@ -123,7 +123,7 @@ namespace XAU.Views.Pages
                 return;
             }
 
-            AchievementsViewModel.EventsToken = EventsTokenBox.Text;
+            AchievementsViewModel.EventsToken = HomeViewModel.NormalizeEventsToken(EventsTokenBox.Text);
             _homeViewModel.PersistEventsToken();
             UpdateEventsTokenStatus();
         }
