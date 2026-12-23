@@ -242361,6 +242361,861 @@
       }
     }
   },
+  "59903186": {
+    "FullySupported": false,
+    "Achievements": {
+      "1": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":0,\"Unlock\":1,\"ID\":0,\"Id\":1,\"AchievementIndex\":0,\"Index\":0,\"Achievement\":1},\"measurements\":{}}}"
+        }
+      },
+      "2": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":1,\"Unlock\":1,\"ID\":1,\"Id\":2,\"AchievementIndex\":1,\"Index\":1,\"Achievement\":2},\"measurements\":{}}}"
+        }
+      },
+      "3": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":2,\"Unlock\":1,\"ID\":2,\"Id\":3,\"AchievementIndex\":2,\"Index\":2,\"Achievement\":3},\"measurements\":{}}}"
+        }
+      },
+      "4": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":3,\"Unlock\":1,\"ID\":3,\"Id\":4,\"AchievementIndex\":3,\"Index\":3,\"Achievement\":4},\"measurements\":{}}}"
+        }
+      },
+      "5": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":4,\"Unlock\":1,\"ID\":4,\"Id\":5,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":5},\"measurements\":{}}}"
+        }
+      },
+      "6": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":5,\"Unlock\":1,\"ID\":5,\"Id\":6,\"AchievementIndex\":5,\"Index\":5,\"Achievement\":6},\"measurements\":{}}}"
+        }
+      },
+      "7": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":6,\"Unlock\":1,\"ID\":6,\"Id\":7,\"AchievementIndex\":6,\"Index\":6,\"Achievement\":7},\"measurements\":{}}}"
+        }
+      },
+      "8": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":7,\"Unlock\":1,\"ID\":7,\"Id\":8,\"AchievementIndex\":7,\"Index\":7,\"Achievement\":8},\"measurements\":{}}}"
+        }
+      },
+      "9": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":8,\"Unlock\":1,\"ID\":8,\"Id\":9,\"AchievementIndex\":8,\"Index\":8,\"Achievement\":9},\"measurements\":{}}}"
+        }
+      },
+      "10": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":9,\"Unlock\":1,\"ID\":9,\"Id\":10,\"AchievementIndex\":9,\"Index\":9,\"Achievement\":10},\"measurements\":{}}}"
+        }
+      },
+      "11": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":10,\"Unlock\":1,\"ID\":10,\"Id\":11,\"AchievementIndex\":10,\"Index\":10,\"Achievement\":11},\"measurements\":{}}}"
+        }
+      },
+      "12": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":11,\"Unlock\":1,\"ID\":11,\"Id\":12,\"AchievementIndex\":11,\"Index\":11,\"Achievement\":12},\"measurements\":{}}}"
+        }
+      },
+      "13": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":12,\"Unlock\":1,\"ID\":12,\"Id\":13,\"AchievementIndex\":12,\"Index\":12,\"Achievement\":13},\"measurements\":{}}}"
+        }
+      },
+      "14": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":13,\"Unlock\":1,\"ID\":13,\"Id\":14,\"AchievementIndex\":13,\"Index\":13,\"Achievement\":14},\"measurements\":{}}}"
+        }
+      },
+      "15": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":14,\"Unlock\":1,\"ID\":14,\"Id\":15,\"AchievementIndex\":14,\"Index\":14,\"Achievement\":15},\"measurements\":{}}}"
+        }
+      },
+      "16": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":15,\"Unlock\":1,\"ID\":15,\"Id\":16,\"AchievementIndex\":15,\"Index\":15,\"Achievement\":16},\"measurements\":{}}}"
+        }
+      },
+      "17": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":16,\"Unlock\":1,\"ID\":16,\"Id\":17,\"AchievementIndex\":16,\"Index\":16,\"Achievement\":17},\"measurements\":{}}}"
+        }
+      },
+      "18": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":17,\"Unlock\":1,\"ID\":17,\"Id\":18,\"AchievementIndex\":17,\"Index\":17,\"Achievement\":18},\"measurements\":{}}}"
+        }
+      },
+      "19": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":18,\"Unlock\":1,\"ID\":18,\"Id\":19,\"AchievementIndex\":18,\"Index\":18,\"Achievement\":19},\"measurements\":{}}}"
+        }
+      },
+      "20": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":19,\"Unlock\":1,\"ID\":19,\"Id\":20,\"AchievementIndex\":19,\"Index\":19,\"Achievement\":20},\"measurements\":{}}}"
+        }
+      },
+      "21": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":20,\"Unlock\":1,\"ID\":20,\"Id\":21,\"AchievementIndex\":20,\"Index\":20,\"Achievement\":21},\"measurements\":{}}}"
+        }
+      },
+      "22": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":21,\"Unlock\":1,\"ID\":21,\"Id\":22,\"AchievementIndex\":21,\"Index\":21,\"Achievement\":22},\"measurements\":{}}}"
+        }
+      },
+      "23": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":22,\"Unlock\":1,\"ID\":22,\"Id\":23,\"AchievementIndex\":22,\"Index\":22,\"Achievement\":23},\"measurements\":{}}}"
+        }
+      },
+      "24": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":23,\"Unlock\":1,\"ID\":23,\"Id\":24,\"AchievementIndex\":23,\"Index\":23,\"Achievement\":24},\"measurements\":{}}}"
+        }
+      },
+      "25": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":24,\"Unlock\":1,\"ID\":24,\"Id\":25,\"AchievementIndex\":24,\"Index\":24,\"Achievement\":25},\"measurements\":{}}}"
+        }
+      },
+      "26": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":25,\"Unlock\":1,\"ID\":25,\"Id\":26,\"AchievementIndex\":25,\"Index\":25,\"Achievement\":26},\"measurements\":{}}}"
+        }
+      },
+      "27": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":26,\"Unlock\":1,\"ID\":26,\"Id\":27,\"AchievementIndex\":26,\"Index\":26,\"Achievement\":27},\"measurements\":{}}}"
+        }
+      },
+      "28": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":27,\"Unlock\":1,\"ID\":27,\"Id\":28,\"AchievementIndex\":27,\"Index\":27,\"Achievement\":28},\"measurements\":{}}}"
+        }
+      },
+      "29": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":28,\"Unlock\":1,\"ID\":28,\"Id\":29,\"AchievementIndex\":28,\"Index\":28,\"Achievement\":29},\"measurements\":{}}}"
+        }
+      },
+      "30": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":29,\"Unlock\":1,\"ID\":29,\"Id\":30,\"AchievementIndex\":29,\"Index\":29,\"Achievement\":30},\"measurements\":{}}}"
+        }
+      },
+      "31": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":30,\"Unlock\":1,\"ID\":30,\"Id\":31,\"AchievementIndex\":30,\"Index\":30,\"Achievement\":31},\"measurements\":{}}}"
+        }
+      },
+      "32": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":31,\"Unlock\":1,\"ID\":31,\"Id\":32,\"AchievementIndex\":31,\"Index\":31,\"Achievement\":32},\"measurements\":{}}}"
+        }
+      },
+      "33": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":32,\"Unlock\":1,\"ID\":32,\"Id\":33,\"AchievementIndex\":32,\"Index\":32,\"Achievement\":33},\"measurements\":{}}}"
+        }
+      },
+      "34": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":33,\"Unlock\":1,\"ID\":33,\"Id\":34,\"AchievementIndex\":33,\"Index\":33,\"Achievement\":34},\"measurements\":{}}}"
+        }
+      },
+      "35": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":34,\"Unlock\":1,\"ID\":34,\"Id\":35,\"AchievementIndex\":34,\"Index\":34,\"Achievement\":35},\"measurements\":{}}}"
+        }
+      },
+      "36": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":35,\"Unlock\":1,\"ID\":35,\"Id\":36,\"AchievementIndex\":35,\"Index\":35,\"Achievement\":36},\"measurements\":{}}}"
+        }
+      },
+      "37": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":36,\"Unlock\":1,\"ID\":36,\"Id\":37,\"AchievementIndex\":36,\"Index\":36,\"Achievement\":37},\"measurements\":{}}}"
+        }
+      },
+      "38": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":37,\"Unlock\":1,\"ID\":37,\"Id\":38,\"AchievementIndex\":37,\"Index\":37,\"Achievement\":38},\"measurements\":{}}}"
+        }
+      },
+      "39": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":38,\"Unlock\":1,\"ID\":38,\"Id\":39,\"AchievementIndex\":38,\"Index\":38,\"Achievement\":39},\"measurements\":{}}}"
+        }
+      },
+      "40": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":39,\"Unlock\":1,\"ID\":39,\"Id\":40,\"AchievementIndex\":39,\"Index\":39,\"Achievement\":40},\"measurements\":{}}}"
+        }
+      },
+      "41": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":40,\"Unlock\":1,\"ID\":40,\"Id\":41,\"AchievementIndex\":40,\"Index\":40,\"Achievement\":41},\"measurements\":{}}}"
+        }
+      },
+      "42": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":41,\"Unlock\":1,\"ID\":41,\"Id\":42,\"AchievementIndex\":41,\"Index\":41,\"Achievement\":42},\"measurements\":{}}}"
+        }
+      },
+      "43": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":42,\"Unlock\":1,\"ID\":42,\"Id\":43,\"AchievementIndex\":42,\"Index\":42,\"Achievement\":43},\"measurements\":{}}}"
+        }
+      },
+      "44": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":43,\"Unlock\":1,\"ID\":43,\"Id\":44,\"AchievementIndex\":43,\"Index\":43,\"Achievement\":44},\"measurements\":{}}}"
+        }
+      },
+      "45": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":44,\"Unlock\":1,\"ID\":44,\"Id\":45,\"AchievementIndex\":44,\"Index\":44,\"Achievement\":45},\"measurements\":{}}}"
+        }
+      },
+      "46": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":45,\"Unlock\":1,\"ID\":45,\"Id\":46,\"AchievementIndex\":45,\"Index\":45,\"Achievement\":46},\"measurements\":{}}}"
+        }
+      },
+      "47": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":46,\"Unlock\":1,\"ID\":46,\"Id\":47,\"AchievementIndex\":46,\"Index\":46,\"Achievement\":47},\"measurements\":{}}}"
+        }
+      },
+      "48": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":47,\"Unlock\":1,\"ID\":47,\"Id\":48,\"AchievementIndex\":47,\"Index\":47,\"Achievement\":48},\"measurements\":{}}}"
+        }
+      },
+      "49": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":48,\"Unlock\":1,\"ID\":48,\"Id\":49,\"AchievementIndex\":48,\"Index\":48,\"Achievement\":49},\"measurements\":{}}}"
+        }
+      },
+      "50": {
+        "EventReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEEVENTNAME",
+          "Replacement": "AchievementUnlocked"
+        },
+        "MetaDataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEMETADATA",
+          "Replacement": "{\"f\":{\"baseData\":{\"f\":{\"properties\":{\"f\":{\"AchievementId\":4,\"Unlock\":4,\"ID\":4,\"Id\":4,\"AchievementIndex\":4,\"Index\":4,\"Achievement\":4}}}}},\"policies\":0}"
+        },
+        "DataReplacement": {
+          "ReplacementType": "Replace",
+          "Target": "REPLACEDATA",
+          "Replacement": "{\"baseType\":\"Microsoft.XboxLive.InGame\",\"baseData\":{\"name\":\"AchievementUnlocked\",\"serviceConfigId\":\"42ba0100-2f52-4270-9c56-82be03920cd2\",\"playerSessionId\":\"00000000-0000-0000-0000-000000000000\",\"titleId\":\"59903186\",\"userId\":\"REPLACEXUID\",\"ver\":1,\"properties\":{\"AchievementId\":49,\"Unlock\":1,\"ID\":49,\"Id\":50,\"AchievementIndex\":49,\"Index\":49,\"Achievement\":50},\"measurements\":{}}}"
+        }
+      }
+    }
+  },
   "SupportedTitleIDs": [
     1857859131,
     267695549,
@@ -242789,6 +243644,7 @@
     388095533,
     518528069,
     1737975190,
-    2141690330
+    2141690330,
+    59903186
   ]
 }
