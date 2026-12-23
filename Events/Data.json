@@ -242362,7 +242362,7 @@
     }
   },
   "59903186": {
-    "FullySupported": false,
+    "FullySupported": true,
     "Achievements": {
       "1": {
         "EventReplacement": {
