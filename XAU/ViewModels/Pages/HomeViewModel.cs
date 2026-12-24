@@ -33,7 +33,7 @@ namespace XAU.ViewModels.Pages
 
     public partial class HomeViewModel : ObservableObject, INavigationAware
     {
-        public static string ToolVersion = "26.12.23";
+        public static string ToolVersion = "26.12.23.1";
         public static string EventsVersion = "1.0";
 
         //attach vars
