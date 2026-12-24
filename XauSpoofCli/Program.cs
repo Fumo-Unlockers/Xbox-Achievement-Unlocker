@@ -4,7 +4,11 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using XAU.Services.Spoofer;
+using XboxAuthNet.OAuth;
+using XboxAuthNet.OAuth.CodeFlow;
+using XboxAuthNet.XboxLive;
 
 namespace XauSpoofCli
 {
@@ -12,10 +16,20 @@ namespace XauSpoofCli
     /// Headless spoofer CLI. Shares PresenceSpoofClient with the GUI app.
     ///
     ///   probe [--title ID]           run one full presence/heartbeat chain, print status+body per URI
-    ///                                [--token X | env XAU_XAUTH]  required: the XBL3.0 token to use
+    ///                                [--token X | env XAU_XAUTH]  optional: the XBL3.0 token to use.
+    ///                                With only --xuid, the account's Gaming Services cache token is used.
     ///                                [--xuid N]                   default: resolve from profile API
     ///   run   --title ID             headless spoof: chain every 300s until Ctrl+C, then DELETE stop
     ///                                [--interval S] heartbeat interval (default 300)
+    ///   ach   --title ID             print the account's achievement list for the title
+    ///                                (XAU_ACH_DEBUG=1 adds the raw achievement JSON per entry)
+    ///   fire  --title ID --ach N     build the achievement's event payload, POST it to OneCollector
+    ///                                Token classes:
+    ///                                --use-oauth-exchange mints the events-party ticket from the
+    ///                                saved Microsoft session (Documents\XAU\auth.json, DPAPI)
+    ///                                --token X pastes an XBL3.0 ticket
+    ///                                default mints from the Gaming Services cache
+    ///   stop  [--xuid N]             DELETE all presence/heartbeat variants for the account
     ///
     /// Examples:
     ///   XauSpoofCli probe --token "XBL3.0 x=..."
@@ -195,6 +209,7 @@ namespace XauSpoofCli
                     Console.WriteLine($"{DateTime.Now:HH:mm:ss} cache read failed ({ex.GetType().Name}); using the passed token");
                 }
 
+                string usedToken = activeToken;
                 var result = await client.RunChainAsync(activeToken, xuid, title, ct);
                 if (!result.Success)
                 {
@@ -204,12 +219,14 @@ namespace XauSpoofCli
                     if (retryToken != activeToken)
                     {
                         Console.WriteLine($"{DateTime.Now:HH:mm:ss} chain failed on the first token; retrying with the fallback token");
+                        usedToken = retryToken;
                         result = await client.RunChainAsync(retryToken, xuid, title, ct);
                     }
                 }
                 if (result.Success)
                 {
                     Console.WriteLine($"{DateTime.Now:HH:mm:ss} heartbeat OK via {result.Winning!.Name} (next in 300s)");
+                    await RecordPresenceAsync(usedToken, xuid, title, result.Winning!.Name, ct);
                 }
                 else
                 {
@@ -232,6 +249,52 @@ namespace XauSpoofCli
             }
             Console.WriteLine("stop sent");
             return 0;
+        }
+
+        // After each successful heartbeat, read the account's registered presence back from
+        // titlehub (titlehistory + presenceDetail decoration) and append it to
+        // Documents\XAU\presence-<xuid>.jsonl so the operator can verify what the service
+        // actually registered, not just what the heartbeat POST claimed. userpresence's read
+        // URIs 404/405 for the store token; titlehub is the read view that answers 200.
+        private static async Task RecordPresenceAsync(string token, string xuid, string title, string winningName, CancellationToken ct)
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, $"https://titlehub.xboxlive.com/users/xuid({xuid})/titles/titlehistory/decoration/presenceDetail?maxItems=3");
+                req.Headers.TryAddWithoutValidation("Authorization", token);
+                req.Headers.TryAddWithoutValidation("Accept", "application/json");
+                req.Headers.TryAddWithoutValidation("Accept-Language", "en-US");
+                req.Headers.TryAddWithoutValidation("x-xbl-contract-version", "2");
+                using var resp = await Http.SendAsync(req, ct);
+                string body = await resp.Content.ReadAsStringAsync(ct);
+                string currentTitle = "?";
+                string state = "?";
+                try
+                {
+                    var obj = Newtonsoft.Json.Linq.JObject.Parse(body);
+                    var arr = obj["titles"] as Newtonsoft.Json.Linq.JArray;
+                    var first = (arr != null && arr.Count > 0) ? arr[0] : null;
+                    if (first != null)
+                    {
+                        currentTitle = first.Value<string>("titleId") ?? "?";
+                        var pd = first["presenceDetail"];
+                        state = pd?.Value<string>("state") ?? pd?.ToString(Newtonsoft.Json.Formatting.None) ?? "?";
+                    }
+                }
+                catch { }
+                string dir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                string safeXuid = string.Concat(xuid.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
+                string path = Path.Combine(dir, "XAU", $"presence-{safeXuid}.jsonl");
+                string trimmed = body.Trim();
+                string json = (trimmed.StartsWith("{") || trimmed.StartsWith("[")) ? trimmed : Newtonsoft.Json.JsonConvert.ToString(trimmed);
+                string record = $"{{\"utc\":\"{DateTime.UtcNow:o}\",\"winning\":\"{winningName}\",\"spoofTitle\":\"{title}\",\"registeredTitle\":\"{currentTitle}\",\"state\":{Newtonsoft.Json.JsonConvert.ToString(state)},\"status\":{(int)resp.StatusCode},\"presenceDetail\":{json}}}";
+                File.AppendAllText(path, record + Environment.NewLine);
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss} presence read: HTTP {(int)resp.StatusCode} registeredTitle={currentTitle} state={state} -> {path}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss} presence read failed: {ex.Message}");
+            }
         }
 
         // fire --ach ID: build the event payload for one achievement the same way the GUI's
@@ -275,6 +338,33 @@ namespace XauSpoofCli
                 // SanitizeXauth would strip it, so trim only.
                 eventsToken = new GamingServicesTokenSource.CachedToken(tokenArg.Trim(), "", DateTimeOffset.MaxValue);
                 evtSource = "passed token";
+            }
+            else if (args.Contains("--use-oauth-exchange"))
+            {
+                // The GUI events-worker's token class: silent Microsoft OAuth refresh from the
+                // saved session (Documents\XAU\auth.json), then EventTokenExchange into an
+                // events-party XSTS ticket. December's proven unlocks used this class; use it
+                // to A/B against the cache-minted token when fires are accepted but ignored.
+                string authPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU", "auth.json");
+                if (!File.Exists(authPath)) { Console.WriteLine("ERROR: no auth.json (the GUI has never signed in on this machine)"); return 1; }
+                // auth.json = optional "XAU1" magic + DPAPI(CurrentUser, entropy "XAU-Auth-v1") + JSON
+                byte[] raw = File.ReadAllBytes(authPath);
+                string authJson;
+                byte[] magic = Encoding.UTF8.GetBytes("XAU1");
+                if (raw.Length > magic.Length && raw.AsSpan(0, 4).SequenceEqual(magic))
+                    authJson = Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(raw.AsSpan(4).ToArray(), Encoding.UTF8.GetBytes("XAU-Auth-v1"), System.Security.Cryptography.DataProtectionScope.CurrentUser));
+                else
+                    authJson = Encoding.UTF8.GetString(raw);
+                MicrosoftOAuthResponse? saved = JsonConvert.DeserializeObject<MicrosoftOAuthResponse>(authJson);
+                if (saved == null || !saved.Validate() || string.IsNullOrEmpty(saved.RefreshToken))
+                { Console.WriteLine("ERROR: auth.json holds no usable refresh token"); return 1; }
+                var oauthHttp = new HttpClient();
+                var apiClient = new CodeFlowLiveApiClient(XboxGameTitles.XboxAppPC, XboxAuthConstants.XboxScope, oauthHttp);
+                var builder = new CodeFlowBuilder(apiClient).Build();
+                var fresh = await builder.AuthenticateSilently(saved.RefreshToken!);
+                var grant = await XAU.Services.EventTokenExchange.ExchangeAsync(oauthHttp, fresh.AccessToken, xuid);
+                eventsToken = new GamingServicesTokenSource.CachedToken(grant.AuthorizationHeader, xuid, grant.ExpiresAt);
+                evtSource = "OAuth session exchange (EventTokenExchange)";
             }
             else
             {
@@ -483,8 +573,16 @@ namespace XauSpoofCli
 
             if (string.IsNullOrEmpty(token))
             {
-                Console.WriteLine("ERROR: no --token / XAU_XAUTH given. Tokens are never read from the Xbox app's memory; pass one explicitly.");
-                return (client, null, null);
+                // Token optional when an XUID is given: use that account's store-app token
+                // from the Gaming Services cache (the class presence-heartbeat requires).
+                var cachedForXuid = GamingServicesTokenSource.GetSpoofToken(xuid!);
+                if (cachedForXuid == null)
+                {
+                    Console.WriteLine("ERROR: no --token / XAU_XAUTH given and the Gaming Services cache holds no usable token for this xuid.");
+                    return (client, null, null);
+                }
+                Console.WriteLine($"using Gaming Services cache token for xid={cachedForXuid.Xuid} (expires {cachedForXuid.ExpiresAt:HH:mm:ss})");
+                token = cachedForXuid.AuthorizationHeader;
             }
 
             if (string.IsNullOrWhiteSpace(xuid))
