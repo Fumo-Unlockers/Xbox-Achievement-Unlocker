@@ -33,7 +33,7 @@ namespace XAU.ViewModels.Pages
 
     public partial class HomeViewModel : ObservableObject, INavigationAware
     {
-        public static string ToolVersion = "26.12.23";
+        public static string ToolVersion = "26.12.23.1";
         public static string EventsVersion = "1.0";
 
         //attach vars
@@ -340,41 +340,31 @@ namespace XAU.ViewModels.Pages
             try
             {
                 string XAUPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU");
-                string backupFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    "XAU", "Events", "Backup");
-                Directory.CreateDirectory(backupFolderPath);
-                string eventsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    "XAU", "Events");
-                string[] eventFiles = Directory.GetFiles(eventsFolderPath);
-                string[] backupFiles = Directory.GetFiles(backupFolderPath);
+                string eventsFolderPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "XAU", "Events");
 
-                foreach (string file in backupFiles)
-                {
-                    File.Delete(file);
-                }
-                foreach (string eventFile in eventFiles)
-                {
-                    string fileName = Path.GetFileName(eventFile);
-                    string destinationPath = Path.Combine(backupFolderPath, fileName);
-                    File.Move(eventFile, destinationPath, true);
-                }
-
-                string zipFilePath = Path.Combine(XAUPath, "Events.zip");
-                string extractPath = XAUPath;
+                // Stage both downloads to temp paths first and validate the zip BEFORE moving
+                // anything: a failed or corrupt download must leave the current events set in
+                // place (a failed download used to strand the folder empty and crash the next
+                // unlock with a missing-Data.json error).
+                string stagedZipPath = Path.Combine(XAUPath, "Events.staging.zip");
+                string stagedMetaPath = Path.Combine(XAUPath, "meta.staging.json");
+                try { File.Delete(stagedZipPath); } catch { }
+                try { File.Delete(stagedMetaPath); } catch { }
 
                 using (var client = new FileDownloader())
                 {
-                    await client.DownloadFileAsync(EventsUrls.Zip, zipFilePath);
+                    await client.DownloadFileAsync(EventsUrls.Zip, stagedZipPath);
                 }
-                DiagLog.Write($"[EVENTS] update: Events.zip downloaded ({new FileInfo(zipFilePath).Length} bytes); extracting");
-                ZipFile.ExtractToDirectory(zipFilePath, extractPath, overwriteFiles: true);
-                File.Delete(zipFilePath);
-                //download and place meta.json in the events folder
-                string MetaFilePath = Path.Combine(eventsFolderPath, "meta.json");
+                DiagLog.Write($"[EVENTS] update: Events.zip downloaded ({new FileInfo(stagedZipPath).Length} bytes); validating");
+                EventsUpdateService.ValidateZip(stagedZipPath);
+
                 using (var client = new FileDownloader())
                 {
-                    await client.DownloadFileAsync(EventsUrls.MetaUrl, MetaFilePath);
+                    await client.DownloadFileAsync(EventsUrls.MetaUrl, stagedMetaPath);
                 }
+
+                EventsUpdateService.SwapEventsFolder(eventsFolderPath, XAUPath, stagedZipPath, stagedMetaPath);
+                File.Delete(stagedZipPath);
                 DiagLog.Write("[EVENTS] update complete: Events data + meta.json written");
                 _snackbarService.Show("Events Update Complete", "Events have been updated to the latest version.", ControlAppearance.Success, new SymbolIcon(SymbolRegular.Checkmark24), _snackbarDuration);
             }
@@ -2060,6 +2050,8 @@ namespace XAU.ViewModels.Pages
                 {
                     Path.Combine(xauPath, "events_debug.log"),
                     Path.Combine(xauPath, "Events.zip"),
+                    Path.Combine(xauPath, "Events.staging.zip"),
+                    Path.Combine(xauPath, "meta.staging.json"),
                     Path.Combine(xauPath, "Events"),
                     Path.Combine(xauPath, "TitleSearch"),
                 };
