@@ -688,6 +688,16 @@ namespace XAU.ViewModels.Pages
             {
                 //Event based logic
                 string DataPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) + "\\XAU\\Events\\Data.json";
+                if (!File.Exists(DataPath))
+                {
+                    DiagLog.Write("[EVENTS] Data.json missing at " + DataPath + "; events update has not completed on this machine");
+                    _snackbarService.Show("Events Data Missing", "The events data has not been downloaded yet. Run the events update, then re-select the title.", ControlAppearance.Caution,
+                        new SymbolIcon(SymbolRegular.ErrorCircle24), _snackbarDuration);
+                    Unlockable = false;
+                    IsUnlockAllEnabled = false;
+                    CollectionViewSource.GetDefaultView(DGAchievements).Refresh();
+                    return;
+                }
                 var data = JObject.Parse(File.ReadAllText(DataPath));
                 JArray SupportedGamesJ = (JArray)data["SupportedTitleIDs"];
                 List<int> SupportedGames = SupportedGamesJ.ToObject<List<int>>();
@@ -792,7 +802,15 @@ namespace XAU.ViewModels.Pages
                 }
 
                 // TODO: move this over to the rest api?
-                var requestbody = File.ReadAllText(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) + $"\\XAU\\Events\\{TitleIDOverride}.json");
+                string templatePath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) + $"\\XAU\\Events\\{TitleIDOverride}.json";
+                if (!File.Exists(templatePath))
+                {
+                    DiagLog.Write("[EVENTS] template missing: " + templatePath);
+                    _snackbarService.Show("Events Data Missing", $"The event template for this title ({TitleIDOverride}.json) is missing. Run the events update, then re-select the title.", ControlAppearance.Caution,
+                        new SymbolIcon(SymbolRegular.ErrorCircle24), _snackbarDuration);
+                    return;
+                }
+                var requestbody = File.ReadAllText(templatePath);
                 DateTime timestamp = DateTime.UtcNow;
                 foreach (var i in EventsData.Achievements[DGAchievements[AchievementIndex].ID.ToString()])
                 {
