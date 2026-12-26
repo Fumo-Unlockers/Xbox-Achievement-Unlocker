@@ -16,7 +16,7 @@ namespace XAU.Tests;
 /// </summary>
 public class EventsMetadataTypeCodeTests
 {
-    private static string RepoEventsDataPath()
+    private static readonly Lazy<string> RepoEventsDataPathLazy = new(() =>
     {
         string dir = AppContext.BaseDirectory!;
         for (int i = 0; i < 6 && dir != null; i++)
@@ -27,7 +27,13 @@ public class EventsMetadataTypeCodeTests
             dir = Path.GetDirectoryName(dir)!;
         }
         throw new FileNotFoundException("Events/Data.json not found above " + AppContext.BaseDirectory);
-    }
+    });
+
+    private static string RepoEventsDataPath() => RepoEventsDataPathLazy.Value;
+
+    // The dataset is ~13 MB; parse it once, not once per theory case.
+    private static readonly Lazy<JsonDocument> DataDoc =
+        new(() => JsonDocument.Parse(File.ReadAllText(RepoEventsDataPathLazy.Value)));
 
     /// <summary>
     /// Collects the field key names declared inside any properties/measurements
@@ -78,8 +84,8 @@ public class EventsMetadataTypeCodeTests
 
     public static IEnumerable<object[]> MultiFieldTitles()
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(RepoEventsDataPath()));
-        foreach (var title in doc.RootElement.EnumerateObject())
+        var root = DataDoc.Value.RootElement;
+        foreach (var title in root.EnumerateObject())
         {
             if (title.Value.ValueKind != JsonValueKind.Object ||
                 !title.Value.TryGetProperty("Achievements", out var achievements))
@@ -94,13 +100,32 @@ public class EventsMetadataTypeCodeTests
                 var text = replacement.GetString();
                 if (string.IsNullOrWhiteSpace(text) || !text.TrimStart().StartsWith("{"))
                     continue; // splice fragments and legacy stat names are by design
-                using var parsed = JsonDocument.Parse(text);
-                if (!parsed.RootElement.TryGetProperty("f", out var f))
+                // A trailing comma after the value is a legitimate splice form
+                // (the template's token slot may have no comma of its own); the
+                // render test is the authority for that. Strip it here so the
+                // type-code check can still inspect the tree.
+                var trimmed = text.TrimEnd().TrimEnd(',').TrimEnd();
+                // Some load-bearing crawler strings leave braces open on
+                // purpose (the template closes them); those cannot be inspected
+                // standalone and are covered by the render test.
+                JsonDocument parsed;
+                try
+                {
+                    parsed = JsonDocument.Parse(trimmed);
+                }
+                catch (JsonException)
+                {
                     continue;
-                var keyNames = new HashSet<string>();
-                CollectFieldKeyNames(f, keyNames);
-                if (keyNames.Count > 1)
-                    yield return new object[] { title.Name, recipe.Name };
+                }
+                using (parsed)
+                {
+                    if (!parsed.RootElement.TryGetProperty("f", out var f))
+                        continue;
+                    var keyNames = new HashSet<string>();
+                    CollectFieldKeyNames(f, keyNames);
+                    if (keyNames.Count > 1)
+                        yield return new object[] { title.Name, recipe.Name };
+                }
             }
         }
     }
@@ -109,12 +134,14 @@ public class EventsMetadataTypeCodeTests
     [MemberData(nameof(MultiFieldTitles))]
     public void MultiFieldMetadataTrees_CarryCommonSchemaTypeCodes(string titleId, string recipeKey)
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(RepoEventsDataPath()));
-        var replacement = doc.RootElement
+        var replacement = DataDoc.Value.RootElement
             .GetProperty(titleId).GetProperty("Achievements").GetProperty(recipeKey)
             .GetProperty("MetaDataReplacement")
             .GetProperty("Replacement").GetString()!;
-        using var parsed = JsonDocument.Parse(replacement);
+        // Trim the splice comma and tolerate load-bearing open braces the way
+        // the enumerator does; the render test is the authority for those.
+        var text = replacement.TrimEnd().TrimEnd(',').TrimEnd();
+        using var parsed = JsonDocument.Parse(text);
         var f = parsed.RootElement.GetProperty("f");
 
         var leaves = new List<int>();

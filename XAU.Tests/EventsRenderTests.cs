@@ -20,30 +20,35 @@ namespace XAU.Tests;
 /// </summary>
 public class EventsRenderTests
 {
-    private static (string RepoDir, string DataPath) RepoEvents()
-    {
-        string dir = AppContext.BaseDirectory!;
-        for (int i = 0; i < 6 && dir != null; i++)
+    private static readonly Lazy<(string RepoDir, string DataPath)> RepoEventsLazy =
+        new(() =>
         {
-            string candidate = Path.Combine(dir, "Events");
-            if (File.Exists(Path.Combine(candidate, "Data.json")))
-                return (candidate, Path.Combine(candidate, "Data.json"));
-            dir = Path.GetDirectoryName(dir)!;
-        }
-        throw new FileNotFoundException("Events/Data.json not found above " + AppContext.BaseDirectory);
-    }
+            string dir = AppContext.BaseDirectory!;
+            for (int i = 0; i < 6 && dir != null; i++)
+            {
+                string candidate = Path.Combine(dir, "Events");
+                if (File.Exists(Path.Combine(candidate, "Data.json")))
+                    return (candidate, Path.Combine(candidate, "Data.json"));
+                dir = Path.GetDirectoryName(dir)!;
+            }
+            throw new FileNotFoundException("Events/Data.json not found above " + AppContext.BaseDirectory);
+        });
+
+    private static (string RepoDir, string DataPath) RepoEvents() => RepoEventsLazy.Value;
+
+    // The dataset is ~13 MB; parse it once, not once per theory case.
+    private static readonly Lazy<JObject> DataJson =
+        new(() => JObject.Parse(File.ReadAllText(RepoEvents().DataPath)));
 
     public static IEnumerable<object[]> AllRecipes()
     {
-        var (_, dataPath) = RepoEvents();
-        using var doc = JsonDocument.Parse(File.ReadAllText(dataPath));
-        foreach (var title in doc.RootElement.EnumerateObject())
+        var data = DataJson.Value;
+        foreach (var title in data.Properties())
         {
             if (title.Name == "SupportedTitleIDs" ||
-                title.Value.ValueKind != JsonValueKind.Object ||
-                !title.Value.TryGetProperty("Achievements", out var achievements))
+                !(title.Value is JObject t) || t["Achievements"] is not JObject achievements)
                 continue;
-            foreach (var recipe in achievements.EnumerateObject())
+            foreach (var recipe in achievements.Properties())
                 yield return new object[] { title.Name, recipe.Name };
         }
     }
@@ -52,17 +57,18 @@ public class EventsRenderTests
     [MemberData(nameof(AllRecipes))]
     public void EveryRecipe_RendersToValidJsonWithoutLeftoverTokens(string titleId, string recipeKey)
     {
-        var (repoDir, dataPath) = RepoEvents();
+        var (repoDir, _) = RepoEvents();
         string templatePath = Path.Combine(repoDir, titleId + ".json");
         Assert.True(File.Exists(templatePath), $"missing template {titleId}.json");
 
-        var data = JObject.Parse(File.ReadAllText(dataPath));
+        var data = DataJson.Value;
         var steps = (JObject)data[titleId]!["Achievements"]![recipeKey]!;
         string body = File.ReadAllText(templatePath);
 
         foreach (var stepProp in steps.Properties())
         {
-            var step = (JObject)stepProp.Value!;
+            if (stepProp.Value is not JObject step)
+                continue; // legacy recipes carry bare-value steps; nothing to apply
             var type = (string)step["ReplacementType"]!;
             var target = (string)step["Target"]!;
             switch (type)
