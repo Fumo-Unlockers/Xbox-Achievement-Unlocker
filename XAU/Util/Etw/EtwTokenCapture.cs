@@ -292,14 +292,44 @@ namespace XAU.Util.Etw
             candidates.Sort((a, b) => b.score.CompareTo(a.score));
 
             HomeViewModel.EventsLog($"Found {candidates.Count} candidate(s):");
-            foreach (var (token, score) in candidates.Take(5))
+            foreach (var (token, score) in candidates.Take(10))
             {
                 int semi = token.IndexOf(';');
                 string hash = semi > 0 ? token.Substring(token.IndexOf("x=") + 2, semi - token.IndexOf("x=") - 2) : "?";
-                HomeViewModel.EventsLog($"  score={score}, len={token.Length}, hash={hash}");
+                HomeViewModel.EventsLog($"  score={score}, len={token.Length}, hash={hash}, {DescribeJweHeader(token)}");
             }
 
             return candidates.Select(c => c.token).Distinct().ToList();
+        }
+
+        /// <summary>
+        /// Masked description of a token's JWE header (x5t cert thumbprint, cty, alg) for the
+        /// capture diagnostics: per-candidate party evidence. The token's user hash is NOT
+        /// logged; only the first 4 characters of the public certificate thumbprint are, which
+        /// identifies the relying party without exposing anything account-specific.
+        /// </summary>
+        internal static string DescribeJweHeader(string token)
+        {
+            try
+            {
+                int semi = token.IndexOf(';');
+                if (semi < 0) return "no-jwe";
+                string jwe = token[(semi + 1)..];
+                string[] parts = jwe.Split('.');
+                if (parts.Length < 5) return $"jwe-segments={parts.Length}";
+                string headerJson = System.Text.Encoding.UTF8.GetString(
+                    Convert.FromBase64String(parts[0].Replace('-', '+').Replace('_', '/').PadRight(
+                        parts[0].Length + (4 - parts[0].Length % 4) % 4, '=')));
+                var header = Newtonsoft.Json.Linq.JObject.Parse(headerJson);
+                string x5t = header.Value<string>("x5t") ?? "?";
+                string cty = header.Value<string>("cty") ?? "-";
+                string alg = header.Value<string>("alg") ?? "-";
+                return $"x5t={(x5t.Length > 4 ? x5t[..4] + "..." : x5t)}, cty={cty}, alg={alg}";
+            }
+            catch
+            {
+                return "jwe-header-unreadable";
+            }
         }
 
         public static string ExtractTokens()
