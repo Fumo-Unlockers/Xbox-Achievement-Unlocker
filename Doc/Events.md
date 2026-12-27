@@ -42,7 +42,7 @@ The blocked classes exist because Xbox accepts those tokens with an HTTP 200 but
 
 ### The Solitaire fallback
 
-If you cannot sign in, **Get Solitaire Token (fallback)** launches Solitaire and captures tokens from its traffic while you play during a 15-second window. The capture verifies every candidate against the events party before use and rejects a wrong-class token instead of letting it fail silently later. The capture needs administrator rights. It is a fallback only: the app never launches Solitaire on its own, and the refresh path needs no game at all.
+If you cannot sign in, **Get Solitaire Token (fallback)** launches Solitaire and captures tokens from its traffic while you play during a 15-second window. The capture verifies every candidate against the events party before use. A wrong-class token is rejected instead of failing silently later. The capture needs administrator rights. It is a fallback only: the app never launches Solitaire on its own, and the refresh path needs no game at all.
 
 ## FAQ
 
@@ -56,7 +56,7 @@ The capture ran before you signed in, so the app had no reference token to verif
 Check the class in the status line. Only `OAuthSession`, `CapturedPartyVerified`, and `Unknown` may fire. If the class shows BLOCKED, re-acquire the token.
 
 **Do I need Wireshark or Frida?**
-No. Older versions of this guide had you copy your events token out of a Wireshark capture; the tool mints its own token now, so that entire workflow is gone. Wireshark and Frida are only for the advanced workflow: reading raw events from a game to add support for it.
+No. Older versions of this guide had you copy your events token out of a Wireshark capture. The tool mints its own token now, so that workflow is gone. Wireshark and Frida are only for the advanced workflow: reading raw events from a game to add support for it.
 
 **The old guide said to grab the token from Wireshark - should I still do that?**
 No. That method stopped being reliable when Xbox changed the certificate its game telemetry uses, and a copied token can carry capture artifacts that make Xbox drop it silently. Press **Refresh Event Token** instead.
@@ -254,7 +254,7 @@ pip install frida-tools
 See the Frida repository for other install methods: https://github.com/frida/frida
 
 > [!WARNING]
-> On Windows 11, LSASS is protected by hardware-enforced stack protection. Configure it before continuing:
+> On Windows 11, hardware-enforced stack protection protects LSASS. Disable it before you continue:
 >
 > 1. Open Windows Security.
 > 2. App & Browser Control > Exploit Protection > Programme Settings.
@@ -297,7 +297,7 @@ This section assumes you already understand the event format. Any HTTP client wo
 
 ### Headers
 
-Not all headers are required. Only `tickets` and `authxtoken` change per request; every other header shown here is static.
+Not all headers are required. Only `tickets` and `authxtoken` change per request. Every other header shown here is static.
 
 ![Thunder Client headers](Thunder1.png)
 
@@ -402,7 +402,7 @@ Replaces a placeholder with a fixed value. Example from Halo MCC achievement 900
 
 #### Range replace (int)
 
-Replaces a placeholder with a random integer in a range. Used where identical values across users would look wrong, and for achievements with score windows. Example from Halo MCC achievement 900:
+Replaces a placeholder with a random integer in a range. Used where the same values across users would look wrong, and for achievements with score windows. Example from Halo MCC achievement 900:
 
 ```json
 "Replacement3": {
@@ -428,7 +428,7 @@ The same, for floating-point values. Example from Halo MCC achievement 900:
 
 #### Special replacements
 
-Required by the tool or created as exceptions for data that cannot be produced otherwise:
+Required by the tool, or exceptions for data the tool cannot produce otherwise:
 
 - `REPLACEXUID` (required)
 - `REPLACETIME` (required)
@@ -520,7 +520,7 @@ This example adds Gears of War 4.
 
 #### Step 2. Find the important values
 
-The `AchievementID` is 4. Checking the API shows this matches the Triple Play achievement, ID 70.
+The `AchievementID` is 4. The API shows this matches the Triple Play achievement, ID 70.
 
 #### Step 3. Create the template
 
@@ -603,7 +603,7 @@ Save this file as the TitleID, `552499398.json`.
 
 #### Step 4. Register the game in Data.json
 
-Open `Data.json` and check whether `552499398` is already in `SupportedTitleIDs`. If not, add the title ID and create a section for the game:
+Open `Data.json` and check if `552499398` is already in `SupportedTitleIDs`. If not, add the title ID and create a section for the game:
 
 ```json
 "SupportedTitleIDs": [

@@ -27,7 +27,7 @@ Unlock achievements on Microsoft/Xbox games with ease. This tool is inspired by 
 
 ## About Xbox Achievement Unlocker
 
-There are numerous paid services offering tools or services to unlock a full game's achievements on your account. Xbox Achievement Unlocker is a free alternative that doesn't randomly add gamerscore from arbitrary games or charge you to unlock a game's achievements.
+Many paid services offer to unlock a full game's achievements on your account. Xbox Achievement Unlocker is a free alternative that does not add gamerscore from arbitrary games and does not charge you.
 
 ## How It Works
 
@@ -63,7 +63,7 @@ Event-based achievements work out of the box: sign in, press **Refresh Event Tok
 
 ## Join Our Discord Server
 
-Feel free to join our [Discord server][discord-invite] for updates and discussions.
+Join our [Discord server][discord-invite] for updates and discussions.
 
 ## License
 
