@@ -1206,9 +1206,11 @@ namespace XAU.ViewModels.Pages
 
         /// <summary>
         /// Launches Solitaire (if needed), then continuously captures ETW network traffic
-        /// and scans for the events token until one is found or Solitaire exits.
+        /// and scans for token candidates until some are found or Solitaire exits. Returns
+        /// every candidate (score-sorted); the caller party-verifies each one instead of
+        /// trusting the scorer's winner (which is machine-luck since the Nov 25 filter drop).
         /// </summary>
-        private string? GrabEventsTokenFromSolitaire(CancellationToken cancellationToken)
+        private List<string> GrabEventsTokenFromSolitaire(CancellationToken cancellationToken)
         {
             bool alreadyRunning = Process.GetProcessesByName(ProcessNames.Solitaire).Length > 0;
             bool launchedByUs = false;
@@ -1220,12 +1222,14 @@ namespace XAU.ViewModels.Pages
                 cancellationToken.ThrowIfCancellationRequested();
                 // Start tracing before launching Solitaire so its initial telemetry is captured.
                 SetEventsCaptureStatus("Starting network capture...");
+                if (XboxAppPid() != 0)
+                    EventsLog("Note: the Xbox app is running -- its auth tokens pollute the capture window; closing it gives a cleaner capture.");
                 EtwTokenCapture.Cleanup();
                 method = EtwTokenCapture.Start();
                 if (method == null)
                 {
                     SetEventsCaptureStatus("Failed to start ETW trace (not running as admin?)");
-                    return null;
+                    return new List<string>();
                 }
                 traceRunning = true;
                 if (!alreadyRunning)
@@ -1243,11 +1247,11 @@ namespace XAU.ViewModels.Pages
                     launchedByUs = true;
                     for (int i = 0; i < 15 && Process.GetProcessesByName(ProcessNames.Solitaire).Length == 0; i++)
                         if (cancellationToken.WaitHandle.WaitOne(1000))
-                            return null;
+                            return new List<string>();
                     if (Process.GetProcessesByName(ProcessNames.Solitaire).Length == 0)
                     {
                         SetEventsCaptureStatus("Token capture window did not start");
-                        return null;
+                        return new List<string>();
                     }
                 }
 
@@ -1258,22 +1262,22 @@ namespace XAU.ViewModels.Pages
                 {
                     SetEventsCaptureStatus($"Capturing in progress - open the Xbox app if this persists ({remaining}s)...");
                     if (cancellationToken.WaitHandle.WaitOne(1000))
-                        return null;
+                        return new List<string>();
                 }
                 EtwTokenCapture.Stop(method);
                 traceRunning = false;
                 SetEventsCaptureStatus("Analyzing capture...");
                 if (cancellationToken.WaitHandle.WaitOne(2000))
-                    return null;
-                string? captured = EtwTokenCapture.ExtractTokens();
+                    return new List<string>();
+                List<string> candidates = EtwTokenCapture.ExtractTokenCandidates();
                 EtwTokenCapture.CleanupFiles();
-                if (!string.IsNullOrWhiteSpace(captured))
+                if (candidates.Count > 0)
                 {
                     // Not "captured" yet: a raw candidate only becomes a token after the
                     // caller's party verification. The old text fired before verification and
                     // made a rejected capture look like a success that was then cleared.
-                    SetEventsCaptureStatus("Candidate found - verifying it is an events-party token...");
-                    return captured;
+                    SetEventsCaptureStatus($"Found {candidates.Count} candidate(s) - verifying which is an events-party token...");
+                    return candidates;
                 }
 
                 int attempt = 0;
@@ -1283,27 +1287,27 @@ namespace XAU.ViewModels.Pages
                     attempt++;
                     SetEventsCaptureStatus($"Attempt {attempt}: play Solitaire! Capturing 20s...");
                     EventsLog($"Capture attempt {attempt}...");
-                    captured = EtwTokenCapture.Capture(20);
-                    if (!string.IsNullOrWhiteSpace(captured))
+                    candidates = EtwTokenCapture.CaptureAll(20);
+                    if (candidates.Count > 0)
                     {
-                        SetEventsCaptureStatus("Candidate found - verifying it is an events-party token...");
-                        return captured;
+                        SetEventsCaptureStatus($"Found {candidates.Count} candidate(s) - verifying which is an events-party token...");
+                        return candidates;
                     }
                     SetEventsCaptureStatus($"Attempt {attempt} found nothing.");
                     if (cancellationToken.WaitHandle.WaitOne(3000))
                         break;
                 }
                 SetEventsCaptureStatus("No token found - play a game during capture and retry.");
-                return null;
+                return new List<string>();
             }
             catch (OperationCanceledException)
             {
-                return null;
+                return new List<string>();
             }
             catch (Exception ex)
             {
                 EventsLog($"ETW capture failed: {ex.GetType().Name}");
-                return null;
+                return new List<string>();
             }
             finally
             {
@@ -1373,46 +1377,49 @@ namespace XAU.ViewModels.Pages
         }
 
         /// <summary>
-        /// Applies a captured token with party verification (the 1d9de75 regression fix). When
-        /// a reference events-party grant can be minted from the saved Microsoft session, the
-        /// candidate's JWE header (x5t + first-segment bytes) must match it --
-        /// reject-on-mismatch instead of the old score-ranked candidates[0], which since the
-        /// x5t filter was dropped could win any XBL3.0 string near OneCollector traffic. A
-        /// verified capture is applied as CapturedPartyVerified (credits); when no reference
-        /// can be minted the capture is applied as CapturedGameSession, which stays blocked
-        /// from event fires. Returns the applied class, or null when nothing was applied.
+        /// Applies a captured token with party verification (the 1d9de75 regression fix).
+        /// EVERY candidate is checked in score order -- not just the scorer's winner, which
+        /// since the x5t filter was dropped is machine-luck. A candidate is accepted when its
+        /// JWE party is the November events-RP cert or matches a freshly minted reference
+        /// grant; the first accepted candidate is applied as CapturedPartyVerified (credits).
+        /// When no reference can be minted, the top candidate is applied as
+        /// CapturedGameSession, which stays blocked from event fires. Returns the applied
+        /// class, or null when nothing was applied.
         /// </summary>
-        internal async Task<EventsTokenClass?> TryApplyValidatedCapturedEventsTokenAsync(string? captured, int generation)
+        internal async Task<EventsTokenClass?> TryApplyValidatedCapturedEventsTokenAsync(List<string>? candidates, int generation)
         {
-            if (string.IsNullOrWhiteSpace(captured))
+            if (candidates == null || candidates.Count == 0)
                 return null;
 
-            EventsTokenClass appliedClass = EventsTokenClass.CapturedGameSession;
             string? referenceJwe = await TryMintReferenceGrantAsync();
             if (referenceJwe != null)
             {
-                if (!XAU.Services.CapturedTokenPartyValidator.CandidateMatchesReference(
-                        XAU.Services.CapturedTokenPartyValidator.ExtractJwe(captured), referenceJwe))
+                foreach (var candidate in candidates)
                 {
-                    EventsLog("Captured token REJECTED: its JWE party is not an accepted events party (November events cert or the freshly minted reference) -- wrong relying party, another game's token or another account.");
-                    SetEventsCaptureStatus("Captured token REJECTED - not an events-party token. Play Solitaire during the capture window and retry.");
-                    return null;
+                    if (!XAU.Services.CapturedTokenPartyValidator.CandidateMatchesReference(
+                            XAU.Services.CapturedTokenPartyValidator.ExtractJwe(candidate), referenceJwe))
+                        continue;
+                    EventsLog("Captured candidate party-verified (November events cert or fresh reference match).");
+                    SetEventsCaptureStatus("Events token captured and party-verified - event fires allowed.");
+                    return ApplyCapturedCandidate(candidate, EventsTokenClass.CapturedPartyVerified, generation);
                 }
-                appliedClass = EventsTokenClass.CapturedPartyVerified;
-                EventsLog("Captured token party-verified (November events cert or fresh reference match).");
-                SetEventsCaptureStatus("Events token captured and party-verified - event fires allowed.");
-            }
-            else
-            {
-                EventsLog("No reference events grant could be minted; the captured token cannot be party-verified and event fires stay BLOCKED for it.");
-                SetEventsCaptureStatus("Captured, but its party could not be verified - event fires BLOCKED.");
+                EventsLog($"Captured token REJECTED: none of the {candidates.Count} candidate(s) carry an accepted events party (November events cert or the freshly minted reference) -- wrong relying parties, other games' tokens or another account.");
+                SetEventsCaptureStatus("Captured token REJECTED - no candidate is an events-party token. Play Solitaire during the capture window and retry.");
+                return null;
             }
 
+            EventsLog("No reference events grant could be minted; the captured token cannot be party-verified and event fires stay BLOCKED for it.");
+            SetEventsCaptureStatus("Captured, but its party could not be verified - event fires BLOCKED.");
+            return ApplyCapturedCandidate(candidates[0], EventsTokenClass.CapturedGameSession, generation);
+        }
+
+        private EventsTokenClass? ApplyCapturedCandidate(string candidate, EventsTokenClass appliedClass, int generation)
+        {
             lock (_authStateLock)
             {
                 if (!IsCurrentAuthGeneration(generation))
                     return null;
-                if (!TryApplyCapturedEventsToken(captured, ref AchievementsViewModel.EventsToken,
+                if (!TryApplyCapturedEventsToken(candidate, ref AchievementsViewModel.EventsToken,
                         ref _eventsTokenObtainedAt, DateTime.UtcNow))
                     return null;
                 _eventsUserHash = XUIDOnly;
@@ -1543,8 +1550,8 @@ namespace XAU.ViewModels.Pages
                 int generation = Volatile.Read(ref _authGeneration);
                 using var capture = CancellationTokenSource.CreateLinkedTokenSource(_eventsCaptureCts.Token);
                 capture.CancelAfter(TimeSpan.FromMinutes(2));
-                string? captured = GrabEventsTokenFromSolitaire(capture.Token);
-                if (string.IsNullOrWhiteSpace(captured))
+                List<string> captured = GrabEventsTokenFromSolitaire(capture.Token);
+                if (captured.Count == 0)
                     return (false, "No token captured. Solitaire must run and you must play during the capture window (ETW needs admin); retry.");
 
                 EventsTokenClass? applied = await TryApplyValidatedCapturedEventsTokenAsync(captured, generation);

@@ -50,8 +50,37 @@ namespace XAU.Util.Etw
         }
 
         /// <summary>
-        /// One-shot: start trace, wait, stop, extract, cleanup. Returns token or null.
+        /// One-shot like <see cref="Capture"/>, but returns every candidate sorted by score
+        /// so the caller can party-verify each one instead of trusting the scorer's winner.
         /// </summary>
+        public static List<string> CaptureAll(int captureSeconds)
+        {
+            HomeViewModel.EventsLog($"Starting ETW capture for {captureSeconds}s...");
+
+            Cleanup();
+
+            string method = Start();
+            if (method == null)
+            {
+                HomeViewModel.EventsLog("Failed to start ETW trace (not running as admin?)");
+                return new List<string>();
+            }
+            HomeViewModel.EventsLog($"ETW started via {method}");
+
+            Thread.Sleep(captureSeconds * 1000);
+
+            Stop(method);
+
+            // Give it a moment to flush
+            Thread.Sleep(2000);
+
+            var tokens = ExtractTokenCandidates();
+
+            CleanupFiles();
+
+            return tokens;
+        }
+
         public static string Capture(int captureSeconds)
         {
             HomeViewModel.EventsLog($"Starting ETW capture for {captureSeconds}s...");
