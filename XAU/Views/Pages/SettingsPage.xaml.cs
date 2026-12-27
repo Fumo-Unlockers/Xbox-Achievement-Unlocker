@@ -143,6 +143,15 @@ namespace XAU.Views.Pages
             GetEventsTokenRecommendedButton.IsEnabled = false;
             GetEventsTokenLegacyButton.IsEnabled = false;
             _captureStatusTimer.Start();
+
+            // Clear the token box NOW, on the UI thread, before any background work starts
+            // (the Solitaire fallback can launch the game within a second): the old token must
+            // not sit in the box during the capture, or it looks like the capture is using it.
+            // Clearing the box fires EventsToken_OnTextChanged, which nulls the token, sets
+            // class None and persists -- the same clear the VM also performs.
+            EventsTokenBox.Text = string.Empty;
+            UpdateEventsTokenStatus();
+
             EventsTokenClassStatus.Text = "Acquiring events token...";
             EventsTokenClassStatus.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.Orange);
             try
