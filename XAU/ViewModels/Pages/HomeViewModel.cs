@@ -1011,10 +1011,10 @@ namespace XAU.ViewModels.Pages
         /// <summary>Human description of an events token class for the Settings status line.</summary>
         internal static string DescribeEventsTokenClass(EventsTokenClass cls) => cls switch
         {
-            EventsTokenClass.OAuthSession => "OAuthSession (credits reliably)",
-            EventsTokenClass.CapturedPartyVerified => "CapturedPartyVerified (credits reliably)",
-            EventsTokenClass.CapturedGameSession => "CapturedGameSession (accepted, silently dropped)",
-            EventsTokenClass.CacheExchange => "CacheExchange (accepted, often silently dropped)",
+            EventsTokenClass.OAuthSession => "OAuthSession",
+            EventsTokenClass.CapturedPartyVerified => "CapturedPartyVerified",
+            EventsTokenClass.CapturedGameSession => "CapturedGameSession",
+            EventsTokenClass.CacheExchange => "CacheExchange",
             EventsTokenClass.Unknown => "Unknown (manually supplied)",
             _ => "None",
         };

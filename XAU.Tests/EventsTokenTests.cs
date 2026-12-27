@@ -113,18 +113,16 @@ public class EventsTokenTests : IDisposable
     }
 
     [Theory]
-    [InlineData(HomeViewModel.EventsTokenClass.OAuthSession, "OAuthSession", "credits")]
-    [InlineData(HomeViewModel.EventsTokenClass.CapturedGameSession, "CapturedGameSession", "silently dropped")]
-    [InlineData(HomeViewModel.EventsTokenClass.CacheExchange, "CacheExchange", "silently dropped")]
-    [InlineData(HomeViewModel.EventsTokenClass.Unknown, "Unknown", "manually supplied")]
-    [InlineData(HomeViewModel.EventsTokenClass.None, "None", "")]
-    public void DescribeEventsTokenClass_NamesTheClassAndItsCreditBehavior(
-        HomeViewModel.EventsTokenClass cls, string containsName, string containsBehavior)
+    [InlineData(HomeViewModel.EventsTokenClass.OAuthSession, "OAuthSession")]
+    [InlineData(HomeViewModel.EventsTokenClass.CapturedPartyVerified, "CapturedPartyVerified")]
+    [InlineData(HomeViewModel.EventsTokenClass.CapturedGameSession, "CapturedGameSession")]
+    [InlineData(HomeViewModel.EventsTokenClass.CacheExchange, "CacheExchange")]
+    [InlineData(HomeViewModel.EventsTokenClass.Unknown, "Unknown (manually supplied)")]
+    [InlineData(HomeViewModel.EventsTokenClass.None, "None")]
+    public void DescribeEventsTokenClass_NamesTheClassNeatly(
+        HomeViewModel.EventsTokenClass cls, string expected)
     {
-        string description = HomeViewModel.DescribeEventsTokenClass(cls);
-        Assert.Contains(containsName, description);
-        if (containsBehavior.Length > 0)
-            Assert.Contains(containsBehavior, description);
+        Assert.Equal(expected, HomeViewModel.DescribeEventsTokenClass(cls));
     }
 
     [Fact]

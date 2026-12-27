@@ -294,7 +294,7 @@
                     <ui:TextBlock
                         Grid.Row="1"
                         Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Refresh Event Token mints the token from your Microsoft session (the default, reliable path). The Solitaire capture is a fallback only -- it never runs automatically."
+                        Text="Refresh Event Token mints the token from your Microsoft session. The Solitaire capture is a fallback only -- it never runs automatically."
                         TextWrapping="WrapWithOverflow" />
                 </Grid>
             </ui:CardExpander.Header>
@@ -385,7 +385,7 @@
                             Grid.Column="1"
                             TextWrapping="WrapWithOverflow"
                             Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                            Text="Fallback / diagnostics: captures network traffic while you play Solitaire. As of Dec 2026 this no longer yields a token (Solitaire stopped sending an events-party token); kept to verify captures. Use Refresh Event Token -- it mints directly from your Microsoft session and needs no game." />
+                            Text="Fallback: launches Solitaire and captures tokens from its traffic while you play during the window. Every candidate is verified against the events party before use. The Refresh button needs no game." />
                     </Grid>
                 </ui:Anchor>
                 <ui:Anchor
