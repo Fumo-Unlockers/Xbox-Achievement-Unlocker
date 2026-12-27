@@ -385,7 +385,7 @@
                             Grid.Column="1"
                             TextWrapping="WrapWithOverflow"
                             Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                            Text="Fallback: captures Solitaire's token. The game launches and you must actually play -- flip cards during the capture window or there is no token to grab (the capture is party-verified; anything that is not an events-party token is rejected). The Refresh button above needs no game." />
+                            Text="Fallback / diagnostics: captures network traffic while you play Solitaire. As of Dec 2026 this no longer yields a token (Solitaire stopped sending an events-party token); kept to verify captures. Use Refresh Event Token -- it mints directly from your Microsoft session and needs no game." />
                     </Grid>
                 </ui:Anchor>
                 <ui:Anchor

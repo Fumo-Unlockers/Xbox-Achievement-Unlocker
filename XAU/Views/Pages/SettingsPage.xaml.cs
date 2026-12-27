@@ -18,6 +18,12 @@ namespace XAU.Views.Pages
         private string _lastKnownEventsToken;
         private bool _clearingAuthUi;
 
+        // Suppresses EventsToken_OnTextChanged while the UI writes the box programmatically
+        // (SyncEventsTokenUI, the click-time clear). Without it every background token change
+        // round-tripped through the box and got re-classified Unknown (manually supplied),
+        // clobbering the OAuthSession/CapturedPartyVerified class the mint had just set.
+        private bool _suppressEventsTokenTextChanged;
+
         public SettingsPage(SettingsViewModel viewModel, ISnackbarService snackbarService, HomeViewModel homeViewModel)
         {
             ViewModel = viewModel;
@@ -65,7 +71,17 @@ namespace XAU.Views.Pages
         private void SyncEventsTokenUI()
         {
             _lastKnownEventsToken = AchievementsViewModel.EventsToken;
-            EventsTokenBox.Text = _lastKnownEventsToken;
+            // Programmatic write: the TextChanged handler must not re-classify the token
+            // (it would stamp Unknown over the class the mint/capture just applied).
+            _suppressEventsTokenTextChanged = true;
+            try
+            {
+                EventsTokenBox.Text = _lastKnownEventsToken ?? string.Empty;
+            }
+            finally
+            {
+                _suppressEventsTokenTextChanged = false;
+            }
             UpdateEventsTokenStatus();
         }
 
@@ -91,6 +107,10 @@ namespace XAU.Views.Pages
 
         private void EventsToken_OnTextChanged(object sender, TextChangedEventArgs e)
         {
+            // Programmatic UI writes (sync from background state, click-time clear) must not
+            // be treated as a user paste: they would null the fresh token / stamp Unknown.
+            if (_suppressEventsTokenTextChanged)
+                return;
             if (string.IsNullOrWhiteSpace(EventsTokenBox.Text))
             {
                 AchievementsViewModel.EventsToken = null;
