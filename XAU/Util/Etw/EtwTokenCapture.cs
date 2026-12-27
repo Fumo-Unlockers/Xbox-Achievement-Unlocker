@@ -291,12 +291,13 @@ namespace XAU.Util.Etw
             // Sort by score descending
             candidates.Sort((a, b) => b.score.CompareTo(a.score));
 
-            HomeViewModel.EventsLog($"Found {candidates.Count} candidate(s):");
-            foreach (var (token, score) in candidates.Take(10))
+            HomeViewModel.EventsLog($"Found {candidates.Count} candidate(s); party histogram:");
+            foreach (var group in candidates
+                         .Select(c => DescribeJweHeader(c.token))
+                         .GroupBy(d => d)
+                         .OrderByDescending(g => g.Count()))
             {
-                int semi = token.IndexOf(';');
-                string hash = semi > 0 ? token.Substring(token.IndexOf("x=") + 2, semi - token.IndexOf("x=") - 2) : "?";
-                HomeViewModel.EventsLog($"  score={score}, len={token.Length}, hash={hash}, {DescribeJweHeader(token)}");
+                HomeViewModel.EventsLog($"  x{group.Count()}: {group.Key}");
             }
 
             return candidates.Select(c => c.token).Distinct().ToList();

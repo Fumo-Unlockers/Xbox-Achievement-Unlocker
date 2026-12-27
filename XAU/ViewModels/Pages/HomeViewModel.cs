@@ -1363,7 +1363,7 @@ namespace XAU.ViewModels.Pages
                     _eventsGrantExpiresAt = grant.ExpiresAt.UtcDateTime;
                     _eventsTokenClass = EventsTokenClass.OAuthSession;
                     PersistEventsToken();
-                    EventsLog($"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt:HH:mm:ss}).");
+                    EventsLog($"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt.ToLocalTime():HH:mm:ss}).");
                 }
             }
             return true;
