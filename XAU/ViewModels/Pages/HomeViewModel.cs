@@ -974,6 +974,29 @@ namespace XAU.ViewModels.Pages
         // captured token), in which case only the 23h age rule drives the refresh.
         private static DateTime _eventsGrantExpiresAt = DateTime.MinValue;
 
+        /// <summary>
+        /// Where the current events token came from. Captured game-session tickets (the
+        /// Solitaire ETW grab) are minted for the game's relying party: the events endpoint
+        /// accepts them with 200/acc:1 but the pipeline silently drops them, so achievements
+        /// never credit. Only the OAuth-session exchange (EventTokenExchange) mints a token
+        /// class the events pipeline credits.
+        /// </summary>
+        public enum EventsTokenClass { None, CapturedGameSession, OAuthSession, Unknown }
+
+        private static EventsTokenClass _eventsTokenClass = EventsTokenClass.None;
+        public static EventsTokenClass CurrentEventsTokenClass => _eventsTokenClass;
+
+        public static void SetEventsTokenClass(EventsTokenClass cls)
+        {
+            _eventsTokenClass = cls;
+        }
+
+        // Pure policy seam: event-based fires must not run on a token we know came from a game
+        // capture -- Xbox returns 200/acc:1 but never credits it. Unknown (manually pasted or
+        // restored from older settings files) stays allowed so proven flows don't regress.
+        internal static bool ShouldBlockEventFire(EventsTokenClass cls)
+            => cls == EventsTokenClass.CapturedGameSession;
+
         internal static bool TryApplyCapturedEventsToken(string? captured, ref string? current,
             ref DateTime obtainedAtUtc, DateTime nowUtc)
         {
@@ -1010,6 +1033,7 @@ namespace XAU.ViewModels.Pages
                     Settings.CachedEventsToken = AchievementsViewModel.EventsToken;
                     Settings.EventsTokenObtainedAt = _eventsTokenObtainedAt;
                     Settings.EventsUserHash = _eventsUserHash;
+                    Settings.EventsTokenClass = _eventsTokenClass.ToString();
                     File.WriteAllText(SettingsFilePath, JsonConvert.SerializeObject(Settings));
                 }
                 return true;
@@ -1072,6 +1096,7 @@ namespace XAU.ViewModels.Pages
                     AchievementsViewModel.EventsToken = null;
                     _eventsTokenObtainedAt = DateTime.MinValue;
                     _eventsGrantExpiresAt = DateTime.MinValue;
+                    _eventsTokenClass = EventsTokenClass.None;
                     PersistEventsToken();
                     continue;
                 }
@@ -1128,6 +1153,7 @@ namespace XAU.ViewModels.Pages
                                 {
                                     _eventsUserHash = XUIDOnly;
                                     _eventsGrantExpiresAt = grant.ExpiresAt.UtcDateTime;
+                                    _eventsTokenClass = EventsTokenClass.OAuthSession;
                                     PersistEventsToken();
                                     EventsLog($"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt:HH:mm:ss}).");
                                     exchangedFromMicrosoft = true;
@@ -1189,6 +1215,7 @@ namespace XAU.ViewModels.Pages
                                 {
                                     _eventsUserHash = XUIDOnly;
                                     _eventsGrantExpiresAt = DateTime.MinValue; // captured token: grant expiry unknown
+                                    _eventsTokenClass = EventsTokenClass.CapturedGameSession;
                                     PersistEventsToken();
                                     EventsLog("Auto capture success (Solitaire telemetry burst).");
                                     break;
@@ -1376,6 +1403,7 @@ namespace XAU.ViewModels.Pages
                             return;
                         AchievementsViewModel.EventsToken = null;
                         _eventsTokenObtainedAt = DateTime.MinValue;
+                        _eventsTokenClass = EventsTokenClass.None;
                     }
 
                     // PRIMARY: the same Microsoft-session exchange the auto worker uses (see its
@@ -1402,6 +1430,7 @@ namespace XAU.ViewModels.Pages
                                 {
                                     _eventsUserHash = XUIDOnly;
                                     _eventsGrantExpiresAt = grant.ExpiresAt.UtcDateTime;
+                                    _eventsTokenClass = EventsTokenClass.OAuthSession;
                                     PersistEventsToken();
                                     EventsLog($"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt:HH:mm:ss}).");
                                 }
@@ -1427,6 +1456,7 @@ namespace XAU.ViewModels.Pages
                         {
                             _eventsUserHash = XUIDOnly;
                             _eventsGrantExpiresAt = DateTime.MinValue; // captured token: grant expiry unknown
+                            _eventsTokenClass = EventsTokenClass.CapturedGameSession;
                             PersistEventsToken();
                         }
                     }
@@ -1818,6 +1848,7 @@ namespace XAU.ViewModels.Pages
             Watermarks.Clear();
             AchievementsViewModel.EventsToken = null;
             _eventsTokenObtainedAt = DateTime.MinValue;
+            _eventsTokenClass = EventsTokenClass.None;
             _eventsUserHash = null;
             XauthWorker_ProgressChanged(null, null);
         }
@@ -2178,6 +2209,11 @@ namespace XAU.ViewModels.Pages
             Settings.EventsUserHash = settings.EventsUserHash;
             _eventsUserHash = settings.EventsUserHash;
 
+            // Restore the token class alongside the token: a persisted captured-class token must
+            // stay blocked after a restart. Legacy files without the field classify as Unknown.
+            _eventsTokenClass = Enum.TryParse<EventsTokenClass>(settings.EventsTokenClass, out var restoredClass)
+                ? restoredClass : EventsTokenClass.Unknown;
+
             // Restore cached events token if it's still fresh
             if (!string.IsNullOrEmpty(settings.CachedEventsToken) && settings.EventsTokenObtainedAt.HasValue)
             {
@@ -2186,7 +2222,7 @@ namespace XAU.ViewModels.Pages
                 {
                     AchievementsViewModel.EventsToken = NormalizeEventsToken(settings.CachedEventsToken!);
                     _eventsTokenObtainedAt = settings.EventsTokenObtainedAt.Value;
-                    EventsLog($"Restored cached events token (age: {age.TotalHours:F1}h)");
+                    EventsLog($"Restored cached events token (age: {age.TotalHours:F1}h, class: {_eventsTokenClass})");
                 }
                 else
                 {

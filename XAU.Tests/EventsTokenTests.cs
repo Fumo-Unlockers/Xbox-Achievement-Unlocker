@@ -63,4 +63,49 @@ public class EventsTokenTests : IDisposable
 
         Assert.True(HomeViewModel.IsEventsTokenValid());
     }
+
+    [Fact]
+    public void ShouldBlockEventFire_BlocksOnlyCapturedGameSessionTokens()
+    {
+        // Captured game-session tickets are accepted by the events endpoint with 200/acc:1 but
+        // silently dropped (never credited), so only that class must be blocked from firing.
+        Assert.True(HomeViewModel.ShouldBlockEventFire(HomeViewModel.EventsTokenClass.CapturedGameSession));
+        // The proven OAuth-session exchange path must never be blocked.
+        Assert.False(HomeViewModel.ShouldBlockEventFire(HomeViewModel.EventsTokenClass.OAuthSession));
+        // Manually pasted tokens and legacy settings files have an unknown origin: allowed.
+        Assert.False(HomeViewModel.ShouldBlockEventFire(HomeViewModel.EventsTokenClass.Unknown));
+        Assert.False(HomeViewModel.ShouldBlockEventFire(HomeViewModel.EventsTokenClass.None));
+    }
+
+    [Fact]
+    public void SetEventsTokenClass_UpdatesCurrentClass()
+    {
+        var original = HomeViewModel.CurrentEventsTokenClass;
+        try
+        {
+            HomeViewModel.SetEventsTokenClass(HomeViewModel.EventsTokenClass.CapturedGameSession);
+            Assert.Equal(HomeViewModel.EventsTokenClass.CapturedGameSession, HomeViewModel.CurrentEventsTokenClass);
+        }
+        finally
+        {
+            HomeViewModel.SetEventsTokenClass(original);
+        }
+    }
+
+    [Theory]
+    [InlineData("CapturedGameSession", HomeViewModel.EventsTokenClass.CapturedGameSession)]
+    [InlineData("OAuthSession", HomeViewModel.EventsTokenClass.OAuthSession)]
+    [InlineData("Unknown", HomeViewModel.EventsTokenClass.Unknown)]
+    [InlineData("None", HomeViewModel.EventsTokenClass.None)]
+    [InlineData(null, HomeViewModel.EventsTokenClass.Unknown)]
+    [InlineData("NotARealClass", HomeViewModel.EventsTokenClass.Unknown)]
+    public void EventsTokenClassParsing_MatchesPersistedRoundTrip(string? persisted, HomeViewModel.EventsTokenClass expected)
+    {
+        // Mirrors the restore logic in HomeViewModel: unknown/missing values fall back to Unknown.
+        var parsed = Enum.TryParse<HomeViewModel.EventsTokenClass>(persisted, out var restored)
+            ? restored
+            : HomeViewModel.EventsTokenClass.Unknown;
+
+        Assert.Equal(expected, parsed);
+    }
 }

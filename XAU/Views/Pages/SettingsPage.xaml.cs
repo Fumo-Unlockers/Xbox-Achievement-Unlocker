@@ -118,12 +118,17 @@ namespace XAU.Views.Pages
             if (string.IsNullOrWhiteSpace(EventsTokenBox.Text))
             {
                 AchievementsViewModel.EventsToken = null;
+                HomeViewModel.SetEventsTokenClass(HomeViewModel.EventsTokenClass.None);
                 _homeViewModel.PersistEventsToken();
                 UpdateEventsTokenStatus();
                 return;
             }
 
+            // A manually pasted token has an unknown origin: the user may have pasted either a
+            // game-captured ticket or one minted elsewhere. It stays allowed (Unknown) so the
+            // proven flows are not blocked, but it is not trusted as an events-grant token.
             AchievementsViewModel.EventsToken = HomeViewModel.NormalizeEventsToken(EventsTokenBox.Text);
+            HomeViewModel.SetEventsTokenClass(HomeViewModel.EventsTokenClass.Unknown);
             _homeViewModel.PersistEventsToken();
             UpdateEventsTokenStatus();
         }
