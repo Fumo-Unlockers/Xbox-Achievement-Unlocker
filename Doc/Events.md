@@ -254,18 +254,36 @@ See the Frida repository for other install methods: https://github.com/frida/fri
 > 2. App & Browser Control > Exploit Protection > Programme Settings.
 > 3. Press the plus, select program by name, and enter `lsass.exe`.
 > 4. Scroll down to `Hardware Enforced Stack Protection` and disable it.
+>
+> ![Exploit protection settings](Settings.png)
 
 Download the key-extraction script from the Frida scripts repository: https://raw.githubusercontent.com/ngo/win-frida-scripts/master/lsasslkeylog-easy/keylog.js
 
 Install Wireshark from https://www.wireshark.org/download.html. Create an empty `C:\keylog.log`. In Wireshark under Preferences > Protocols > TLS, set the *(Pre)-Master-Secret log filename* to that file.
 
+1. Install Wireshark using the installer on the website.
+2. Create an empty file on the root of your C: drive: `C:\keylog.log`.
+3. Open Wireshark and go to Edit > Preferences.
+4. Click on Name Resolution and make sure your settings look like this:
+
+   ![Wireshark name resolution settings](Wireshark1.png)
+
+5. Go to Protocols > TLS and select `C:\keylog.log` as the (Pre)-Master-Secret log filename.
+
 ### Reading events from a game
 
 1. Open an administrator terminal.
-2. Run `frida lsass.exe -l \Path\To\keylog.js`.
-3. Open Wireshark, select your network interface, and filter with `tls && http2 && ip.dst_host contains "cloudapp.azure.com"`.
-4. Open your game and interact with it. Requests to cloudapp domains appear in the capture.
-5. Open a request, find the body, and read the events.
+2. Run Frida with the key-extraction script: `frida lsass.exe -l \Path\To\keylog.js`. You should see output like this:
+
+   ![Frida attached to lsass](Frida1.png)
+
+3. Open Wireshark and select your network interface.
+4. Put the following string into your filter box: `tls && http2 && ip.dst_host contains "cloudapp.azure.com"`.
+5. Open your game of choice and start doing things. Requests to a few cloudapp.azure.com domains appear in the capture:
+
+   ![Wireshark capture](Wireshark2.png)
+
+6. Now click on "DATA" and navigate to `Uncompressed entity body`. You can read the events from there.
 
 ## Sending events (advanced)
 
@@ -273,7 +291,9 @@ This section assumes you already understand the event format. Any HTTP client wo
 
 ### Headers
 
-Most headers are static. Only `tickets` and `authxtoken` change per request.
+Not all headers are required. Only `tickets` and `authxtoken` change per request; every other header shown here is static.
+
+![Thunder Client headers](Thunder1.png)
 
 ### Body
 
