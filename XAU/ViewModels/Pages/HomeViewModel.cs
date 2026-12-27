@@ -1191,55 +1191,12 @@ namespace XAU.ViewModels.Pages
                         continue;
                     }
 
-                    // FALLBACK: the Solitaire ETW capture (the November flow). It yields the same
-                    // game-session token class the guide uses. The Gaming Services cache mint is
-                    // gone: its Utoken carries no xid and the events pipeline silently drops it
-                    // (200/acc:1, no crediting).
-
-                    // Keep capturing until we get a token or settings change. Take the shared ETW gate
-                    // (with a timeout so we can't wedge behind a long manual grab) so the auto worker and
-                    // the manual button never drive the process-wide trace / Solitaire at the same time.
-                    while (Settings.AutoGrabEventsToken && IsLoggedIn)
-                    {
-                        if (!_etwGate.Wait(TimeSpan.FromSeconds(2)))
-                        {
-                            EventsLog("ETW busy (manual grab in progress?), deferring capture...");
-                            Thread.Sleep(1000);
-                            continue;
-                        }
-                        try
-                        {
-                            // Drive the FULL capture flow (launch Solitaire if needed -> capture its
-                            // telemetry burst -> extract -> close it). The old code called
-                            // EtwTokenCapture.Capture(20) directly, which only listens to network
-                            // traffic: with no game emitting telemetry it captured silence forever and
-                            // the auto refresh never recovered an expired token. This is the exact
-                            // flow the manual button uses, and it is safe under _etwGate (single
-                            // consumer by construction).
-                            int generation = Volatile.Read(ref _authGeneration);
-                            using var capture = CancellationTokenSource.CreateLinkedTokenSource(_eventsCaptureCts.Token);
-                            capture.CancelAfter(TimeSpan.FromMinutes(2));
-                            string? captured = GrabEventsTokenFromSolitaire(capture.Token);
-                            // Party-verify before applying (1d9de75 fix): mismatched candidates
-                            // are rejected and the loop keeps capturing instead of applying
-                            // some other game's/account's token.
-                            EventsTokenClass? applied = TryApplyValidatedCapturedEventsTokenAsync(captured, generation)
-                                .GetAwaiter().GetResult();
-                            if (!IsCurrentAuthGeneration(generation))
-                                continue;
-                            if (applied != null)
-                            {
-                                EventsLog($"Auto capture success (Solitaire telemetry burst, class {applied}).");
-                                break;
-                            }
-                        }
-                        finally
-                        {
-                            _etwGate.Release();
-                        }
-                        EventsLog("Auto capture found no token, retrying in 30s...");
-                        Thread.Sleep(30000);
-                    }
+                    // The Solitaire ETW capture is FALLBACK-ONLY: it never runs automatically
+                    // from this worker (it used to launch Solitaire unbidden whenever the mint
+                    // failed, e.g. on startup). When the mint fails, retry on the next check
+                    // interval; the user can run the capture explicitly from Settings.
+                    EventsLog("Automatic refresh failed to mint a token; will retry next interval. " +
+                              "The Solitaire capture is available manually in Settings if needed.");
                 }
 
                 EventsLog($"Sleeping {EventsTokenCheckInterval.TotalMinutes:F0}m...");
@@ -1362,101 +1319,15 @@ namespace XAU.ViewModels.Pages
             }
         }
 
-        /// <summary>
-        /// Manually triggers a scan (from the "Manually Refresh Token" button).
-        /// Works regardless of the auto-grab setting.
-        /// </summary>
-        // Serialises every ETW/Solitaire consumer (the manual grab AND the auto-grab worker).
-        // GrabEventsTokenFromSolitaire drives process-wide ETW sessions, launches/kills Solitaire and
-        // shares eventsTokenFound/EventsToken, so two of them at once stomp each other: one tears down
-        // the trace another is extracting, or one nulls EventsToken right after the other set it.
-        // That is why a burst of clicks (or manual+auto overlap) made "refresh" appear to do nothing.
+        // Serialises every ETW/Solitaire consumer (the fallback capture button). The capture
+        // drives process-wide ETW sessions, launches/kills Solitaire and shares EventsToken,
+        // so two of them at once stomp each other: one tears down the trace another is
+        // extracting, or one nulls EventsToken right after the other set it.
         private readonly SemaphoreSlim _etwGate = new SemaphoreSlim(1, 1);
 
-        // Backed by a volatile field: the single-flight check+set happens on the UI thread (button
-        // clicks) and the clear happens on the background Task, polled by the DispatcherTimer.
-        private volatile bool _manualScanRunning;
-        public bool ManualScanRunning
-        {
-            get => _manualScanRunning;
-            private set => _manualScanRunning = value;
-        }
-
         /// <summary>
-        /// Single-flight gate for the manual "Manually Refresh Token" button: a scan may start only when
-        /// none is already running. Repeated clicks -- or the 3s UI poll re-enabling the button while a
-        /// long Solitaire/ETW capture is still in progress -- are ignored rather than piling up
-        /// concurrent grabs that cancel each other out.
-        /// </summary>
-        public static bool ShouldStartManualScan(bool alreadyRunning) => !alreadyRunning;
-
-        public void ScanForEventsTokenManual()
-        {
-            // Synchronous single-flight on the UI thread: set true before Task.Run so an immediate
-            // re-entrant click is refused, and reset in the Task's finally (exactly one owner).
-            if (!ShouldStartManualScan(ManualScanRunning))
-                return;
-            ManualScanRunning = true;
-
-            int generation = Volatile.Read(ref _authGeneration);
-            CancellationToken sessionToken = _eventsCaptureCts.Token;
-            System.Threading.Tasks.Task.Run(async () =>
-            {
-                bool entered = false;
-                try
-                {
-                    // Manual and automatic captures share the same process-wide ETW trace.
-                    _etwGate.Wait(sessionToken);
-                    entered = true;
-                    lock (_authStateLock)
-                    {
-                        if (!IsCurrentAuthGeneration(generation))
-                            return;
-                        AchievementsViewModel.EventsToken = null;
-                        _eventsTokenObtainedAt = DateTime.MinValue;
-                        _eventsTokenClass = EventsTokenClass.None;
-                    }
-
-                    // PRIMARY: the same Microsoft-session exchange the auto worker and the
-                    // Settings button use (see TryExchangeEventsTokenFromMicrosoftAsync).
-                    try
-                    {
-                        if (await TryExchangeEventsTokenFromMicrosoftAsync(generation))
-                            return;
-                        EventsLog("No saved Microsoft session; falling back to the capture flow.");
-                    }
-                    catch (Exception ex)
-                    {
-                        EventsLog($"Events exchange failed ({ex.GetType().Name}: {ex.Message}); falling back to the capture flow.");
-                    }
-
-                    using var capture = CancellationTokenSource.CreateLinkedTokenSource(sessionToken);
-                    capture.CancelAfter(TimeSpan.FromMinutes(2));
-                    string? captured = GrabEventsTokenFromSolitaire(capture.Token);
-                    // Party-verify before applying (1d9de75 fix): mismatched candidates are
-                    // rejected rather than applied from the score-ranked candidate list.
-                    await TryApplyValidatedCapturedEventsTokenAsync(captured, generation);
-                }
-                catch (OperationCanceledException)
-                {
-                    // Clear Auth Cache or logout invalidated this capture.
-                }
-                catch (Exception ex)
-                {
-                    EventsLog($"Manual capture failed: {ex.GetType().Name}");
-                }
-                finally
-                {
-                    if (entered)
-                        _etwGate.Release();
-                    ManualScanRunning = false;
-                }
-            });
-        }
-
-        /// <summary>
-        /// The PRIMARY events-token source, shared by the auto worker, the manual grab and the
-        /// Settings "Get event token (recommended)" button: refreshes the saved Microsoft
+        /// The PRIMARY events-token source, shared by the auto worker and the Settings
+        /// "Refresh Event Token" button: refreshes the saved Microsoft
         /// session and exchanges its access token into an XSTS ticket for
         /// http://events.xboxlive.com -- the same console/mobile app flow. That relying party
         /// is the one the events pipeline validates; a ticket for any other party is accepted
@@ -1583,9 +1454,9 @@ namespace XAU.ViewModels.Pages
         public bool TokenAcquisitionRunning => _tokenAcquisitionRunning;
 
         /// <summary>
-        /// The Settings "Get event token (recommended)" button: mints an events-party grant from
-        /// the saved Microsoft session. Fully automated -- no game needs to run, nothing to grab
-        /// by hand. Returns (success, user-facing message).
+        /// The Settings "Refresh Event Token" button (the default path): mints an events-party
+        /// grant from the saved Microsoft session. Fully automated -- no game needs to run,
+        /// nothing to grab by hand. Returns (success, user-facing message).
         /// </summary>
         public async Task<(bool Success, string Message)> AcquireEventsTokenRecommendedAsync()
         {
@@ -1617,8 +1488,8 @@ namespace XAU.ViewModels.Pages
         }
 
         /// <summary>
-        /// The Settings "Get Solitaire token (legacy)" button: automates the existing capture
-        /// flow end to end (take the shared ETW gate -> launch Solitaire if needed -> capture
+        /// The Settings "Get Solitaire Token (fallback)" button: automates the existing
+        /// capture flow end to end (take the shared ETW gate -> launch Solitaire if needed -> capture
         /// its telemetry burst -> extract), then applies the captured token ONLY after party
         /// verification against a freshly minted reference events-party grant (the 1d9de75
         /// fix). Verified captures are tagged CapturedPartyVerified and credit; when no

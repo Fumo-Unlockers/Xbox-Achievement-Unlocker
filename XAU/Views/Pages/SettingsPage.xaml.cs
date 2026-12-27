@@ -16,7 +16,6 @@ namespace XAU.Views.Pages
         private readonly DispatcherTimer _tokenRefreshTimer;
         private readonly DispatcherTimer _captureStatusTimer;
         private string _lastKnownEventsToken;
-        private bool _manualScanInProgress;
         private bool _clearingAuthUi;
 
         public SettingsPage(SettingsViewModel viewModel, ISnackbarService snackbarService, HomeViewModel homeViewModel)
@@ -39,38 +38,15 @@ namespace XAU.Views.Pages
                 var current = AchievementsViewModel.EventsToken;
                 if (current != _lastKnownEventsToken)
                     SyncEventsTokenUI();
-
-                if (_manualScanInProgress && !_homeViewModel.ManualScanRunning)
-                {
-                    _manualScanInProgress = false;
-                    GrabEventsTokenButton.IsEnabled = true;
-                    if (!string.IsNullOrEmpty(AchievementsViewModel.EventsToken))
-                    {
-                        _snackbarService.Show(
-                            "Events Token Found",
-                            "Successfully extracted events token.",
-                            ControlAppearance.Success,
-                            new SymbolIcon(SymbolRegular.Checkmark24));
-                    }
-                    else
-                    {
-                        _snackbarService.Show(
-                            "Events Token Not Found",
-                            "Could not fetch the events token. Open the Xbox app or a game, then retry.",
-                            ControlAppearance.Caution,
-                            new SymbolIcon(SymbolRegular.Warning24));
-                    }
-                }
             };
             _tokenRefreshTimer.Start();
 
-            // Live capture status: 1s poll while a manual grab runs, so the countdown
-            // ("Capturing in progress - open the Xbox app if this persists... 12s...")
-            // is visible in the status line.
+            // Live capture status: 1s poll while the fallback Solitaire capture runs, so its
+            // countdown ("Capturing in progress...") is visible in the status line.
             _captureStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _captureStatusTimer.Tick += (_, _) =>
             {
-                if (!_homeViewModel.ManualScanRunning)
+                if (!_homeViewModel.TokenAcquisitionRunning)
                 {
                     _captureStatusTimer.Stop();
                     UpdateEventsTokenStatus();
@@ -138,39 +114,6 @@ namespace XAU.Views.Pages
             XauthTextBox.MaxWidth = e.NewSize.Width / 3;
         }
 
-        private void GrabEventsToken_OnClick(object sender, RoutedEventArgs e)
-        {
-            if (!HomeViewModel._isLoggedIn)
-            {
-                _snackbarService.Show(
-                    "Not Logged In",
-                    "You must be logged in before scanning for an events token.",
-                    ControlAppearance.Danger,
-                    new SymbolIcon(SymbolRegular.ErrorCircle24)
-                );
-                return;
-            }
-
-            // Belt-and-suspenders against rapid clicks: the button self-disables on click, but guard on
-            // the VM's own single-flight flag too so a same-tick double-fire can't launch a second grab
-            // (and can't fire a duplicate "Scanning..." toast).
-            if (_homeViewModel.ManualScanRunning)
-                return;
-
-            _manualScanInProgress = true;
-            GrabEventsTokenButton.IsEnabled = false;
-            _captureStatusTimer.Start();
-
-            _snackbarService.Show(
-                "Scanning...",
-                "Fetching the events token (cache first, then a short network capture).",
-                ControlAppearance.Info,
-                new SymbolIcon(SymbolRegular.Search24)
-            );
-
-            _homeViewModel.ScanForEventsTokenManual();
-        }
-
         private async void GetEventsTokenRecommended_OnClick(object sender, RoutedEventArgs e) =>
             await RunTokenAcquisitionAsync(_homeViewModel.AcquireEventsTokenRecommendedAsync);
 
@@ -199,6 +142,7 @@ namespace XAU.Views.Pages
 
             GetEventsTokenRecommendedButton.IsEnabled = false;
             GetEventsTokenLegacyButton.IsEnabled = false;
+            _captureStatusTimer.Start();
             EventsTokenClassStatus.Text = "Acquiring events token...";
             EventsTokenClassStatus.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.Orange);
             try

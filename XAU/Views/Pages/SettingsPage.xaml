@@ -294,7 +294,7 @@
                     <ui:TextBlock
                         Grid.Row="1"
                         Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Fetches the events token automatically. No game needs to be running."
+                        Text="Refresh Event Token mints the token from your Microsoft session (the default, reliable path). The Solitaire capture is a fallback only -- it never runs automatically."
                         TextWrapping="WrapWithOverflow" />
                 </Grid>
             </ui:CardExpander.Header>
@@ -336,9 +336,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ui:Button Grid.Column="0" x:Name="GrabEventsTokenButton" Content="Manually Refresh Token" Click="GrabEventsToken_OnClick" />
-                        <TextBlock Grid.Column="1" />
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock Text="Auto Refresh" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <ui:ToggleSwitch
                                 Command="{Binding ViewModel.SaveSettingsCommand}"
@@ -361,8 +359,8 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <ui:Button Grid.Column="0" x:Name="GetEventsTokenRecommendedButton" Content="Get event token (recommended)" Click="GetEventsTokenRecommended_OnClick" Margin="0,0,8,0" />
-                        <ui:Button Grid.Column="1" x:Name="GetEventsTokenLegacyButton" Content="Get Solitaire token (legacy)" Click="GetEventsTokenLegacy_OnClick" Margin="0,0,12,0" />
+                        <ui:Button Grid.Column="0" x:Name="GetEventsTokenRecommendedButton" Content="Refresh Event Token" Click="GetEventsTokenRecommended_OnClick" Margin="0,0,8,0" />
+                        <ui:Button Grid.Column="1" x:Name="GetEventsTokenLegacyButton" Content="Get Solitaire Token (fallback)" Click="GetEventsTokenLegacy_OnClick" Margin="0,0,12,0" />
                         <ui:TextBlock
                             Grid.Column="2"
                             x:Name="EventsTokenClassStatus"
