@@ -1454,6 +1454,26 @@ namespace XAU.ViewModels.Pages
         public bool TokenAcquisitionRunning => _tokenAcquisitionRunning;
 
         /// <summary>
+        /// Clears the currently held events token. Both Settings acquisition buttons call this
+        /// before they run: while an acquisition is in flight there is no way to tell which
+        /// token the status line describes, and a failed acquisition must never leave the old
+        /// token looking like the result of the button that was just pressed.
+        /// </summary>
+        private void ClearHeldEventsToken(string reason)
+        {
+            lock (_authStateLock)
+            {
+                AchievementsViewModel.EventsToken = null;
+                _eventsTokenObtainedAt = DateTime.MinValue;
+                _eventsGrantExpiresAt = DateTime.MinValue;
+                _eventsUserHash = null;
+                _eventsTokenClass = EventsTokenClass.None;
+                PersistEventsToken();
+            }
+            EventsLog(reason);
+        }
+
+        /// <summary>
         /// The Settings "Refresh Event Token" button (the default path): mints an events-party
         /// grant from the saved Microsoft session. Fully automated -- no game needs to run,
         /// nothing to grab by hand. Returns (success, user-facing message).
@@ -1467,6 +1487,7 @@ namespace XAU.ViewModels.Pages
             _tokenAcquisitionRunning = true;
             try
             {
+                ClearHeldEventsToken("Refresh Event Token clicked: clearing the held token first so the status line only ever describes the fresh acquisition.");
                 int generation = Volatile.Read(ref _authGeneration);
                 bool exchanged = await TryExchangeEventsTokenFromMicrosoftAsync(generation);
                 if (!exchanged)
@@ -1507,6 +1528,7 @@ namespace XAU.ViewModels.Pages
             bool enteredGate = false;
             try
             {
+                ClearHeldEventsToken("Get Solitaire Token clicked: clearing the held token first so the status line only ever describes the fresh capture.");
                 SetEventsCaptureStatus("Preparing token capture...");
                 if (!await _etwGate.WaitAsync(TimeSpan.FromSeconds(10), _eventsCaptureCts.Token))
                     return (false, "The token capture is busy (auto-grab or manual refresh running); retry in a moment.");
