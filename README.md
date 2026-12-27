@@ -20,8 +20,6 @@ Unlock achievements on Microsoft/Xbox games with ease. This tool is inspired by 
   - [Features](#features)
   - [Screenshots](#screenshots)
   - [Events Guide](#events-guide)
-  - [Usage Guide](#usage-guide)
-  - [Future Improvements](#future-improvements)
   - [Join Our Discord Server](#join-our-discord-server)
   - [License](#license)
   - [Sponsors](#sponsors)
@@ -62,11 +60,6 @@ You sign in with your Microsoft account and the tool exchanges that session for 
 ## Events Guide
 
 Event-based achievements work out of the box: sign in, press **Refresh Event Token** on the Settings page, and unlock from the Achievements page. See [Events](./Doc/Events.md) for the full guide, the token classes, and troubleshooting.
-
-## Future Improvements
-
-- Stats editor
-- Support for Event based stats
 
 ## Join Our Discord Server
 

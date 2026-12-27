@@ -61,6 +61,9 @@ No. Older versions of this guide had you copy your events token out of a Wiresha
 **The old guide said to grab the token from Wireshark - should I still do that?**
 No. That method stopped being reliable when Xbox changed the certificate its game telemetry uses, and a copied token can carry capture artifacts that make Xbox drop it silently. Press **Refresh Event Token** instead.
 
+**Unlocks stopped working / the token misbehaves.**
+Clear the token and refresh it: empty the Events Token box in Settings (this clears the held token), press **Refresh Event Token**, and try again. This fixes most stale-token states; if Clear Auth Cache was involved, sign in again on the Home page first and then refresh the token.
+
 **Why does the unlock say "sent" instead of "unlocked"?**
 The events endpoint accepts an event and then processes it asynchronously. A 200 response does not prove the achievement credited, so the app polls the achievements API before reporting success.
 
