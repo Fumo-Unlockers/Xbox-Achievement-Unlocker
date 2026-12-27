@@ -49,3 +49,15 @@ I then replied to this message with the file hashes proving they did not edit an
 
 The interaction ends with them repeating the same stuff
 ![image](https://github.com/ItsLogic/Xbox-Achievement-Unlocker/assets/38233332/f712b07c-c547-445a-b31e-c0ffb5d8bf62)
+
+---
+## 3. boi_sylus2 (joyboygamingandcollectibles)
+This user goes by boi_sylus2 on discord (1179153762154196993) and [joyboygamingandcollectibles on ebay](https://www.ebay.com/usr/joyboygamingandcollectibles).
+
+They run an [ebay listing](https://www.ebay.com/itm/189028781901) selling "Xbox Custom Game Request" services for $100 a pop — full Gamerscore unlocks and custom achievement requests. In other words, charging people money for a [free, open-source tool](README.md).
+
+They got banned from the discord, and their very last message before the ban was asking us to do the unlock work for their paying ebay customers:
+
+![boi_sylus2 asking for help unlocking achievements for their ebay customers](boi_sylus2-discord.png)
+
+The listing description even claims a "Safe & Private Process" and that "no software is being sold", which is a creative way to describe reselling a free tool.
