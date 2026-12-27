@@ -1,83 +1,88 @@
 # Events Guide
 
-This guide provides information on how to work with events, set up your system to see events, and how to use events in the tool.
+XAU unlocks event-based achievements in two steps: it mints an events token from your signed-in Microsoft session, then sends the achievement events your game listens for. This guide covers both, plus the advanced material for adding support for new games.
 
-## Video Guide
+## Contents
 
-These guides will serve as video guides to getting the prerequisites setup. Please reference the text guide below for details.
+- [Quick start](#quick-start)
+- [FAQ](#faq)
+- [Token reference](#token-reference)
+- [Viewing events (advanced)](#viewing-events-advanced)
+- [Sending events (advanced)](#sending-events-advanced)
+- [Adding your own game (advanced)](#adding-your-own-game-advanced)
 
-### asutermo/Math/Shodan/etc's Guide
+## Quick start
 
-[![asutermo/Math/Shodan/etc's Guide](https://img.youtube.com/vi/1UrEZi2p6w4/hqdefault.jpg)](https://youtu.be/1UrEZi2p6w4)
+You need XAU running as administrator and a Microsoft account signed in on the Home page. The tool handles the events token itself.
 
-### Cracked Fisk's Guide
+1. **Sign in.** On the Home page, press Login and complete the Xbox sign-in. The profile panel shows your account when it succeeds.
 
-[![Cracked Fisk's Guide](https://img.youtube.com/vi/9-oAuq6zFVg/hqdefault.jpg)](https://www.youtube.com/watch?v=9-oAuq6zFVg)
+   ![Home](screenshots/home.png)
+2. **Mint an events token.** Open Settings and find the *Events Token Settings* card. Press **Refresh Event Token**. The status line shows the token class (`OAuthSession`) and its expiry.
 
-## Table of Contents
+   ![Events token settings](screenshots/events-settings.png)
+3. **Open the game.** Pick an event-based game in the Achievements page. Supported titles come from the Events dataset, which the tool updates automatically.
+4. **Unlock.** Select an achievement and run the unlock. For event-based titles the app shows **"Sent - waiting for Xbox to process..."**, polls the achievements API, and only reports *Achievement Unlocked* once Xbox confirms it. If Xbox does not credit the unlock within 90 seconds, it reports **"Sent but not credited - see log"** and leaves the achievement unlocked, so you can retry.
 
-- [Events Guide](#events-guide)
-  - [Video Guide](#video-guide)
-    - [asutermo/Math/Shodan/etc's Guide](#asutermomathshodanetcs-guide)
-    - [Cracked Fisk's Guide](#cracked-fisks-guide)
-  - [Table of Contents](#table-of-contents)
-  - [Information](#information)
-    - [Events Overview](#events-overview)
-      - [Anonymising Events](#anonymising-events)
-        - [Raw Event](#raw-event)
-        - [Anonymised Event](#anonymised-event)
-    - [Setup Guide](#setup-guide)
-      - [Prerequisites](#prerequisites)
-        - [Frida](#frida)
-        - [Wireshark](#wireshark)
-        - [Windows Settings](#windows-settings)
-      - [Viewing Events](#viewing-events)
-      - [Sending Events](#sending-events)
-        - [Headers](#headers)
-        - [Body](#body)
-        - [Errors](#errors)
-  - [Using Events In The Tool](#using-events-in-the-tool)
-    - [Support Overview](#support-overview)
-      - [Obtaining Your Events Token](#obtaining-your-events-token)
-    - [Adding Your Own Game](#adding-your-own-game)
-      - [Good Luck Achievements](#good-luck-achievements)
-      - [Bad Luck Achievements](#bad-luck-achievements)
-      - [Preparing a Template](#preparing-a-template)
-      - [Preparing the Criteria](#preparing-the-criteria)
-        - [Standard Replace](#standard-replace)
-        - [Range Replace (Int)](#range-replace-int)
-        - [Range Replace (Float)](#range-replace-float)
-        - [Special Replacements](#special-replacements)
-        - [Ordering Criteria](#ordering-criteria)
-      - [Examples](#examples)
-        - [Good Luck Achievement](#good-luck-achievement)
-          - [Step 1. Monitor an event of an achievement unlocking and anonymise that event data](#step-1-monitor-an-event-of-an-achievement-unlocking-and-anonymise-that-event-data)
-          - [Step 2. Figure out the important values within the data section](#step-2-figure-out-the-important-values-within-the-data-section)
-          - [Step 3. Create the template](#step-3-create-the-template)
-          - [Step 4. Create the data](#step-4-create-the-data)
-          - [Step 5. Add the achievement criteria](#step-5-add-the-achievement-criteria)
-        - [Bad Luck Achievement](#bad-luck-achievement)
-          - [Step 1. Monitor an event of an achievement unlocking and anonymise that event data](#step-1-monitor-an-event-of-an-achievement-unlocking-and-anonymise-that-event-data-1)
-          - [Step 2. Figure out the important values within the data section](#step-2-figure-out-the-important-values-within-the-data-section-1)
-          - [Step 3. Create the template](#step-3-create-the-template-1)
-          - [Step 4. Create the data](#step-4-create-the-data-1)
-          - [Step 5. Add the achievement criteria](#step-5-add-the-achievement-criteria-1)
-    - [Stats Editor](#stats-editor)
+   ![Achievements](screenshots/achievements.png)
 
-## Information
+### Reading the status line
 
-> [!WARNING]  
-> This document is techincal and is not intended to be user friendly. This is not intended for normal users.
+The status line next to the buttons shows three things: the token class, its expiry, and if the token may fire.
 
-### Events Overview
+| Token class | Meaning |
+|---|---|
+| `OAuthSession` | Minted from your Microsoft session. Event fires allowed. |
+| `CapturedPartyVerified` | Captured from game traffic and verified against the events party. Event fires allowed. |
+| `CapturedGameSession` | Captured, but its origin could not be verified. Event fires **blocked**. |
+| `CacheExchange` | From the Gaming Services cache. Event fires **blocked**. |
+| `Unknown (manually supplied)` | Pasted in by hand. Event fires allowed. |
+
+The blocked classes exist because Xbox accepts those tokens with an HTTP 200 but silently drops the unlock. The app refuses to fire on them instead of telling you an achievement unlocked when it did not.
+
+### The Solitaire fallback
+
+If you cannot sign in, **Get Solitaire Token (fallback)** launches Solitaire and captures tokens from its traffic while you play during a 15-second window. The capture verifies every candidate against the events party before use and rejects a wrong-class token instead of letting it fail silently later. The capture needs administrator rights. It is a fallback only: the app never launches Solitaire on its own, and the refresh path needs no game at all.
+
+## FAQ
+
+**XAU says "Achievement Unlocked" but the achievement stays locked.**
+You are on an older build whose captured token was the wrong class. Xbox accepts it with a 200 but drops the unlock. Sign in and use **Refresh Event Token**, or update to a build with party verification.
+
+**The status says "Captured, but its party could not be verified - event fires BLOCKED."**
+The capture ran before you signed in, so the app had no reference token to verify against. Sign in on the Home page, then use Refresh Event Token or re-run the capture.
+
+**The status says a token is valid, but the unlock does not save.**
+Check the class in the status line. Only `OAuthSession`, `CapturedPartyVerified`, and `Unknown` may fire. If the class shows BLOCKED, re-acquire the token.
+
+**Do I need Wireshark or Frida?**
+No. The tool mints its own token. Wireshark and Frida are only for the advanced workflow: reading raw events from a game to add support for it.
+
+**Why does the unlock say "sent" instead of "unlocked"?**
+The events endpoint accepts an event and then processes it asynchronously. A 200 response does not prove the achievement credited, so the app polls the achievements API before reporting success.
+
+## Token reference
+
+The events token is an `XBL3.0` authorization header bound to the `events.xboxlive.com` relying party. The telemetry endpoint accepts tokens for other relying parties without error, which is why a wrong-class token looks valid and fails silently. The tool classifies every token it holds and blocks the classes Xbox drops.
+
+Two acquisition paths:
+
+- **Refresh Event Token** exchanges your Microsoft session for an events-party ticket (device proof-of-possession, user authentication, XSTS). Deterministic and needs no game.
+- **Get Solitaire Token** captures game traffic over ETW and verifies each candidate's certificate. Works only while the game is running and sending telemetry.
+
+You clear and re-acquire both from the Settings page. The auto-refresh setting re-mints on the same path as the refresh button and never launches a capture.
+
+## Viewing events (advanced)
+
+This section is for adding support for new games. You do not need it to use the unlocker.
 
 Each game has its own set of events that can modify stats. An event from Forza Horizon 3, activated when you purchase a car, as an example. The event is called `Microsoft.XboxLive.T1289871275.CarAddedToGarage`. The `T1289871275` part is the letter T followed by the game's TitleID. Most data outside of the Data section is not required to be valid, as you can see from the Anonymising Events section. Events require additional authentication, which is explained in the "Sending Events" section.
 
-#### Anonymising Events
+### Anonymising events
 
-Events contain lots of identifying information you should remove before sharing them on the github repo. I will provide an example of an event straight from wireshark and one prepared to be put into the [events database github repository](https://github.com/Fumo-Unlockers/Events-Database)
+Events contain identifying information you must remove before you share them on the events database repository. The first example is an event straight from a capture. The second is the same event prepared for the repository.
 
-##### Raw Event
+#### Raw event
 
 ```json
 {
@@ -94,9 +99,7 @@ Events contain lots of identifying information you should remove before sharing 
       "epoch": "903317",
       "seq": 807
     },
-    "privacy": {
-      "isRequired": false
-    },
+    "privacy": { "isRequired": false },
     "metadata": {
       "f": {
         "baseData": {
@@ -136,12 +139,8 @@ Events contain lots of identifying information you should remove before sharing 
       "devModel": "MS-7E06",
       "ticketKeys": ["21171495"]
     },
-    "user": {
-      "localId": "w:EFEB6F6A-3B57-C3DA-5A6B-B5908C25B28C"
-    },
-    "loc": {
-      "tz": "+01:00"
-    }
+    "user": { "localId": "w:EFEB6F6A-3B57-C3DA-5A6B-B5908C25B28C" },
+    "loc": { "tz": "+01:00" }
   },
   "data": {
     "baseType": "Microsoft.XboxLive.InGame",
@@ -150,7 +149,7 @@ Events contain lots of identifying information you should remove before sharing 
       "serviceConfigId": "19020100-9575-4c2b-9916-3d664ce1dfab",
       "playerSessionId": "DBF9D623-02F2-4CAB-866E-EDF6908C9491",
       "titleId": "1289871275",
-      "userId": "1234567890123456",
+      "userId": "REPLACEXUID",
       "ver": 1,
       "properties": {
         "BuildNum": 156858,
@@ -164,7 +163,7 @@ Events contain lots of identifying information you should remove before sharing 
 }
 ```
 
-##### Anonymised Event
+#### Anonymised event
 
 ```json
 {
@@ -181,9 +180,7 @@ Events contain lots of identifying information you should remove before sharing 
       "epoch": "1",
       "seq": REPLACESEQ
     },
-    "privacy": {
-      "isRequired": false
-    },
+    "privacy": { "isRequired": false },
     "metadata": {
       "f": {
         "baseData": {
@@ -202,12 +199,7 @@ Events contain lots of identifying information you should remove before sharing 
       },
       "policies": 0
     },
-    "os": {
-      "bootId": 1,
-      "name": "1",
-      "ver": "1",
-      "expId": "1"
-    },
+    "os": { "bootId": 1, "name": "1", "ver": "1", "expId": "1" },
     "app": {
       "id": "U:Microsoft.OpusPG_1.0.125.2_x64__8wekyb3d8bbwe!OpusReleaseFinal",
       "ver": "1.0.125.2_x64_!2018/06/05:22:52:33!60EF05C!forza_x64_release_final.exe",
@@ -218,19 +210,9 @@ Events contain lots of identifying information you should remove before sharing 
       "localId": "s:11111111-1111-1111-1111-111111111111",
       "deviceClass": "Windows.Desktop"
     },
-    "protocol": {
-      "devMake": "1",
-      "devModel": "1",
-      "ticketKeys": [
-        "1"
-      ]
-    },
-    "user": {
-      "localId": "w:11111111-1111-1111-1111-111111111111"
-    },
-    "loc": {
-      "tz": "+01:00"
-    }
+    "protocol": { "devMake": "1", "devModel": "1", "ticketKeys": ["1"] },
+    "user": { "localId": "w:11111111-1111-1111-1111-111111111111" },
+    "loc": { "tz": "+01:00" }
   },
   "data": {
     "baseType": "Microsoft.XboxLive.InGame",
@@ -253,124 +235,61 @@ Events contain lots of identifying information you should remove before sharing 
 }
 ```
 
-### Setup Guide
+### Prerequisites
 
-This section guides you through the process of setting up your system to view events.
+To read raw events you need to decrypt the game's TLS traffic: Frida to extract TLS keys from LSASS, and Wireshark to read the capture.
 
-#### Prerequisites
-
-To monitor events and use the event-based unlocker in the tool, you need to install Wireshark and Frida and configure them.
-
-##### Frida
-
-The easiest way to install frida is using python pip. You can install frida by running the command
+Install Frida with pip:
 
 ```
 pip install frida-tools
 ```
 
-You can view all install methods on the github repository: https://github.com/frida/frida
+See the Frida repository for other install methods: https://github.com/frida/frida
 
-> [!WARNING]  
-> You must do the following steps if you are using Windows 11
+> [!WARNING]
+> On Windows 11, LSASS is protected by hardware-enforced stack protection. Configure it before continuing:
 >
-> 1. Open Windows Security
-> 2. App & Browser Control>Exploit Protection>Programme Settings
-> 3. Press the plus, Select program by name and enter `lsass.exe`
-> 4. Scroll down until you see `Hardware Enforced Stack Protection`
-> 5. Copy these settings:
->
-> ![Settings](Settings.png)
+> 1. Open Windows Security.
+> 2. App & Browser Control > Exploit Protection > Programme Settings.
+> 3. Press the plus, select program by name, and enter `lsass.exe`.
+> 4. Scroll down to `Hardware Enforced Stack Protection` and disable it.
 
-You also need a script to extract data from lsass.
-Download the following [script](https://raw.githubusercontent.com/ngo/win-frida-scripts/master/lsasslkeylog-easy/keylog.js) and save it somewhere you will remember for the Viewing Events section
+Download the key-extraction script from the Frida scripts repository: https://raw.githubusercontent.com/ngo/win-frida-scripts/master/lsasslkeylog-easy/keylog.js
 
-##### Wireshark
+Install Wireshark from https://www.wireshark.org/download.html. Create an empty `C:\keylog.log`. In Wireshark under Preferences > Protocols > TLS, set the *(Pre)-Master-Secret log filename* to that file.
 
-1. Install wireshark using the installer on the [website](https://www.wireshark.org/download.html)
-2. Make an empty file on the root of your C: drive `C:\keylog.log`
-3. Open wireshark and go to Edit>Preferences
-4. Click on Name Resolution and make sure your settings are set like this:
+### Reading events from a game
 
-   ![Wireshark 1](Wireshark1.png)
+1. Open an administrator terminal.
+2. Run `frida lsass.exe -l \Path\To\keylog.js`.
+3. Open Wireshark, select your network interface, and filter with `tls && http2 && ip.dst_host contains "cloudapp.azure.com"`.
+4. Open your game and interact with it. Requests to cloudapp domains appear in the capture.
+5. Open a request, find the body, and read the events.
 
-5. Go to Protocols>TLS and then select `C:keylog.log` as (Pre)-Master-Secret log filename
+## Sending events (advanced)
 
-##### Windows Settings
+This section assumes you already understand the event format. Any HTTP client works. The examples use the Thunder Client extension for VS Code.
 
-1. Press Win+R and type in `services.msc`
-2. Open this and scroll until you see `Connected User Experiences and Telemetry`
-3. Double click this and change the `Startup Type` to `Automatic`
-4. Restart (maybe?)
+### Headers
 
-#### Viewing Events
+Most headers are static. Only `tickets` and `authxtoken` change per request.
 
-This section explains how to use Wireshark and Frida to view events from an event-based game.
+### Body
 
-1. Open an administrator terminal
-2. Run frida using the following command `frida lsass.exe -l \Path\To\keylog.js `
-3. You should get output like this:
+Do not format the JSON body: the endpoint rejects formatted JSON with a parsing error, so minify before you send. Increment the `seq` value after every send. The increment does not need to be 1, so if you lose your place, add 100 or 1000.
 
-   ![Frida 1](Frida1.png)
+### Errors
 
-4. Open wireshark and select your network interface
-5. Put the following string into your filter box `tls && http2 && ip.dst_host contains "cloudapp.azure.com"`
-6. Open your game of choice and start doing things
-7. Look back at wireshark and you will (hopefully) see requests to a few cloudapp.azure.com domains
+The endpoint reports formatting errors and stays quiet otherwise. Expired auth tokens and a stale `seq` both fail silently with a 200 response and the same `acc: 1` body a success returns.
 
-   ![Wireshark 2](Wireshark2.png)
+## Adding your own game (advanced)
 
-8. Now click on "DATA" and then navigate to `Uncompressed entity body`
-9. You can now read events (yay)
+The tool supports manually defined achievement criteria. A game needs a template and a set of criteria per achievement.
 
-#### Sending Events
+### Good luck achievements
 
-This section will be relatively bare as I assume anyone who wants to test and play around with events like this is smart enough to figure stuff out with minimal handholding. I will be using the visual studio code extension `Thunder Client` but any HTTP client will do
-To start off you will need an event to work with. Get one from the Viewing Events section
-
-##### Headers
-
-Now not all headers are required. You only need the following headers:
-
-![Thunder1](Thunder1.png)
-
-All headers other than `tickets` and `authxtoken` are static.
-
-##### Body
-
-The json body **_cannot_** be formatted. The endpoint will throw back a parsing error if it is. Use a json minifier before sending the data away if you want to edit it while it is formatted nicely.
-You must also increment the `seq` value every time after sending an event. This increment does not need to be by 1 so if you lose your place you can just add 100 or 1000 to the value
-
-##### Errors
-
-The endpoint is nice about formatting errors and it tells you when they exist but other than that it is pretty quiet about errors. If any of your auth tokens are expired it will silently fail while giving a 200 response and the same acc 1 json it would on a success.
-The same goes for not incrementing seq
-
-## Using Events In The Tool
-
-### Support Overview
-
-The tool supports manually defined achievement criteria and has a stats editor in progress.
-
-#### Obtaining Your Events Token
-
-To use the event-based functionality in the tool, you need to input your own events token.
-
-1. Follow the guide for Viewing Events
-2. Instead of clicking on `DATA` click on `HEADERS`
-3. You want to scroll until you see a tickets header that starts with something like `"2145125"="x:XBL3.0 x="` (The number will be different)
-4. Copy from the start of `x:XBL3.0 x=` and stop before the last `"`. You should completely skip the number and anything before the first x
-5. Your copied token should look something like this `x:XBL3.0 x=somenumbers;a very large amount of letters`
-6. You now have a usable Events Token to input into the tool
-
-### Adding Your Own Game
-
-This section explains how to add support for a game, find the correct events and stats, and prepare a template and criteria.
-
-#### Good Luck Achievements
-
-These achievements work similarly to title-based games and only require an ID input into a generic "achievement unlocked" event.
-As an example here is the data section of a Gears of War 4 event called `Microsoft.XboxLive.T552499398.UnlockAchievement`
+These achievements work like title-based games and only need an achievement ID in a generic "achievement unlocked" event. This is the data section of a Gears of War 4 event called `Microsoft.XboxLive.T552499398.UnlockAchievement`:
 
 ```json
 "data": {
@@ -380,7 +299,7 @@ As an example here is the data section of a Gears of War 4 event called `Microso
       "serviceConfigId": "780f0100-3c66-41ff-b8cc-964f20ee78c6",
       "playerSessionId": "11111111-1111-1111-1111-111111111111",
       "titleId": "552499398",
-      "userId": "1234567890123456",
+      "userId": "REPLACEXUID",
       "ver": 1,
       "properties": {
         "AchievementID": 1,
@@ -394,11 +313,11 @@ As an example here is the data section of a Gears of War 4 event called `Microso
   }
 ```
 
-These achievements are very easy to unlock and don't require much work to support as you can just try every AchivementID and then take note of which achievements unlock to then write the criteria.
+These achievements are simple to support: try every AchievementID, note which achievements unlock, and write the criteria from that.
 
-#### Bad Luck Achievements
+### Bad luck achievements
 
-These achievements require specific stats to be unlocked. These achievements are much harder to work with and take more work to support (usually due to multiple requirements per achievement). As an example I will use the data section of a Halo MCC event called `Microsoft.XboxLive.T1144039928.MissionCompleted` This is a generic Mission Complete event which means it will handle most if not all mission completion achievements for this game.
+These achievements need specific stats and usually carry multiple requirements per achievement. This is the data section of a Halo MCC event called `Microsoft.XboxLive.T1144039928.MissionCompleted`, a generic mission-complete event that covers most mission achievements for the game:
 
 ```json
 "data": {
@@ -407,7 +326,7 @@ These achievements require specific stats to be unlocked. These achievements are
       "name": "MissionCompleted",
       "serviceConfigId": "77290100-225e-4768-9373-98164430a9f8",
       "titleId": "1144039928",
-      "userId": "1234567890123456",
+      "userId": "REPLACEXUID",
       "properties": {
         "Coop": 0,
         "DatePlayedUTC": 133577376536650000,
@@ -433,22 +352,19 @@ These achievements require specific stats to be unlocked. These achievements are
   }
 ```
 
-As you can see there is a significant amount of data in this data section. For example, to meet criteria for a mission complete the only thing needed is the correct `MapId` however if you wanted to unlock the achievement for par score you would also need a `MissionScore64` value above the par score criteria, the same goes for par time and `TimePlayedMS` although you would want it under the criteria in that case. Guessing from other data available this event could also be used to get the achievements for LASO runs and possibly even some kill related achievements.
+The data section carries a lot, but each achievement needs only part of it. Mission completion needs the correct `MapId`. The par-score achievement also needs a `MissionScore64` above the par score. The par-time achievement needs a `TimePlayedMS` under the par time. The same event plausibly covers LASO and kill-related achievements.
 
-#### Preparing a Template
+### Preparing a template
 
-Each game needs a template, I will be using Halo MCC as an example for this section. I will show criteria for both a Good Luck and a Bad Luck achievement.
-You first need to anonymise the event using the [Anonymising Events](#anonymising-events) section
-Now you need to figure out which criteria you need to create and where you would need to place these criteria
+Each game needs a template. Anonymise a captured event as shown above, then decide which values each achievement needs and replace them with criteria placeholders.
 
-#### Preparing the Criteria
+### Preparing the criteria
 
-The criteria replace certain strings within the template.
+Criteria replace strings inside the template. The tool applies them top to bottom, so a later replacement can rewrite data an earlier one placed.
 
-##### Standard Replace
+#### Standard replace
 
-This is the most common type of replacement for criteria and the most simple.
-Example from Achievement 900 from halo MCC
+Replaces a placeholder with a fixed value. Example from Halo MCC achievement 900:
 
 ```json
 "Replacement1": {
@@ -458,12 +374,9 @@ Example from Achievement 900 from halo MCC
         },
 ```
 
-This replaces the string `REPLACEMAPID` with the number `179`
+#### Range replace (int)
 
-##### Range Replace (Int)
-
-This type of replacement will be required when data is on leaderboards like halo MCC where I would not like all users to have exactly the same statistics as well as for other achievements relating to clearing something within a certain time.
-Example from Achievement 900 from halo MCC:
+Replaces a placeholder with a random integer in a range. Used where identical values across users would look wrong, and for achievements with score windows. Example from Halo MCC achievement 900:
 
 ```json
 "Replacement3": {
@@ -474,13 +387,9 @@ Example from Achievement 900 from halo MCC:
         },
 ```
 
-This replaces the string `REPLACEMISSIONSCORE` with a number between `12750` and `14999`
+#### Range replace (float)
 
-##### Range Replace (Float)
-
-This type of replacement is the same as the above but for Float numbers instead of Integers
-
-Example from Achievement 900 from halo MCC:
+The same, for floating-point values. Example from Halo MCC achievement 900:
 
 ```json
 "Replacement5": {
@@ -491,30 +400,24 @@ Example from Achievement 900 from halo MCC:
         },
 ```
 
-This replaces the string `REPLACEMULTIPLIER` with a float between `1` and `2`
+#### Special replacements
 
-##### Special Replacements
+Required by the tool or created as exceptions for data that cannot be produced otherwise:
 
-These replacements are either required by the tool or are created as exceptions to fill out data otherwise impossible.
+- `REPLACEXUID` (required)
+- `REPLACETIME` (required)
+- `REPLACESEQ` (required)
+- LDAP timestamp (exception, created for the Halo MCC mission-completion timestamp)
 
-They currently consist of:
+#### Ordering criteria
 
-- REPLACEXUID (Required)
-- REPLACETIME (Required)
-- REPLACESEQ (Required)
-- LDAP timestamp (Exception: Created for Halo MCC mission completion timestamp)
+The tool applies criteria from the top of the file downward. Order matters when a replacement writes text that a later replacement targets.
 
-##### Ordering Criteria
+### Example: good luck achievement
 
-The order of the criteria within the data.json file is important as the tool starts from the top and works its way down. This allows you to replace parts of data you have previously placed.
+This example adds Gears of War 4.
 
-#### Examples
-
-##### Good Luck Achievement
-
-In this example, I will be using Gears Of War 4
-
-###### Step 1. Monitor an event of an achievement unlocking and anonymise that event data
+#### Step 1. Capture an achievement event and anonymise it
 
 ```json
 {
@@ -531,9 +434,7 @@ In this example, I will be using Gears Of War 4
             "epoch": "1",
             "seq": REPLACESEQ
         },
-        "privacy": {
-            "isRequired": false
-        },
+        "privacy": { "isRequired": false },
         "metadata": {
             "f": {
                 "baseData": {
@@ -554,12 +455,7 @@ In this example, I will be using Gears Of War 4
             },
             "policies": 0
         },
-        "os": {
-            "bootId": 1,
-            "name": "1",
-            "ver": "1",
-            "expId": "1"
-        },
+        "os": { "bootId": 1, "name": "1", "ver": "1", "expId": "1" },
         "app": {
             "id": "U:Microsoft.SpartaUWP_14.4.0.2_x64__8wekyb3d8bbwe!GearGameShippingPublic",
             "ver": "14.4.0.2_x64_!2019/06/27:23:38:26!9474C5E!geargame.exe",
@@ -570,19 +466,9 @@ In this example, I will be using Gears Of War 4
             "localId": "s:11111111-1111-1111-1111-111111111111",
             "deviceClass": "Windows.Desktop"
         },
-        "protocol": {
-            "devMake": "1",
-            "devModel": "1",
-            "ticketKeys": [
-                "1"
-            ]
-        },
-        "user": {
-            "localId": "s:11111111-1111-1111-1111-111111111111"
-        },
-        "loc": {
-            "tz": "00:00"
-        }
+        "protocol": { "devMake": "1", "devModel": "1", "ticketKeys": ["1"] },
+        "user": { "localId": "s:11111111-1111-1111-1111-111111111111" },
+        "loc": { "tz": "00:00" }
     },
     "data": {
         "baseType": "Microsoft.XboxLive.InGame",
@@ -606,13 +492,13 @@ In this example, I will be using Gears Of War 4
 }
 ```
 
-###### Step 2. Figure out the important values within the data section
+#### Step 2. Find the important values
 
-In this case, it would be the AchievementID which is 4. We can check our recently unlocked achievements to see that this ID matches up with the Triple Play achievement which is ID 70 on the API
+The `AchievementID` is 4. Checking the API shows this matches the Triple Play achievement, ID 70.
 
-###### Step 3. Create the template
+#### Step 3. Create the template
 
-Knowing that AchievementId is our only important value we can set up the template like this:
+`AchievementID` is the only value that matters, so the template replaces it with a placeholder:
 
 ```json
 {
@@ -629,9 +515,7 @@ Knowing that AchievementId is our only important value we can set up the templat
             "epoch": "1",
             "seq": REPLACESEQ
         },
-        "privacy": {
-            "isRequired": false
-        },
+        "privacy": { "isRequired": false },
         "metadata": {
             "f": {
                 "baseData": {
@@ -652,12 +536,7 @@ Knowing that AchievementId is our only important value we can set up the templat
             },
             "policies": 0
         },
-        "os": {
-            "bootId": 1,
-            "name": "1",
-            "ver": "1",
-            "expId": "1"
-        },
+        "os": { "bootId": 1, "name": "1", "ver": "1", "expId": "1" },
         "app": {
             "id": "U:Microsoft.SpartaUWP_14.4.0.2_x64__8wekyb3d8bbwe!GearGameShippingPublic",
             "ver": "14.4.0.2_x64_!2019/06/27:23:38:26!9474C5E!geargame.exe",
@@ -668,19 +547,9 @@ Knowing that AchievementId is our only important value we can set up the templat
             "localId": "s:11111111-1111-1111-1111-111111111111",
             "deviceClass": "Windows.Desktop"
         },
-        "protocol": {
-            "devMake": "1",
-            "devModel": "1",
-            "ticketKeys": [
-                "1"
-            ]
-        },
-        "user": {
-            "localId": "s:11111111-1111-1111-1111-111111111111"
-        },
-        "loc": {
-            "tz": "00:00"
-        }
+        "protocol": { "devMake": "1", "devModel": "1", "ticketKeys": ["1"] },
+        "user": { "localId": "s:11111111-1111-1111-1111-111111111111" },
+        "loc": { "tz": "00:00" }
     },
     "data": {
         "baseType": "Microsoft.XboxLive.InGame",
@@ -692,7 +561,7 @@ Knowing that AchievementId is our only important value we can set up the templat
             "userId": "REPLACEXUID",
             "ver": 1,
             "properties": {
-                "AchievementID": REPLACECRITERIA1,
+                "AchievementID": "REPLACECRITERIA1",
                 "MatchId": "11111111-1111-1111-1111-111111111111",
                 "MatchJoinId": 0
             },
@@ -704,15 +573,11 @@ Knowing that AchievementId is our only important value we can set up the templat
 }
 ```
 
-`REPLACECRITERIA1` is the only thing we need to change to unlock these Good Luck achievements.
-This file will be saved as the TitleID `552499398.json`
+Save this file as the TitleID, `552499398.json`.
 
-###### Step 4. Create the data
+#### Step 4. Register the game in Data.json
 
-Open `Data.json` and check to see if `552499398` is already in the `SupportedTitleIDs` list. It is not, meaning we need to add a new game entry to this file. The only supported game is currently Halo MCC
-![Data.json1](Data.json.png)
-
-First, add the title ID to `SupportedTitleIDs`
+Open `Data.json` and check whether `552499398` is already in `SupportedTitleIDs`. If not, add the title ID and create a section for the game:
 
 ```json
 "SupportedTitleIDs": [
@@ -720,8 +585,6 @@ First, add the title ID to `SupportedTitleIDs`
     552499398
   ]
 ```
-
-Secondly, create a new section within the json file
 
 ```json
 "552499398": {
@@ -731,13 +594,9 @@ Secondly, create a new section within the json file
   }
 ```
 
-The json file should now look like this:
+#### Step 5. Add the achievement criteria
 
-![Data.json2](Data.json2.png)
-
-###### Step 5. Add the achievement criteria
-
-We know that 4 matches up with achievement id 70 so we will add this
+ID 70 maps to event ID 4:
 
 ```json
 "552499398": {
@@ -754,125 +613,11 @@ We know that 4 matches up with achievement id 70 so we will add this
   },
 ```
 
-##### Bad Luck Achievement
+### Example: bad luck achievement
 
-The majority of this guide is the same as Good Luck achievement so I will only go over the changes
+The workflow is the same as the good luck achievement. This example adds three Halo MCC achievements: `We're Just Getting Started (900)`, `Winter Urgency (915)`, and `Ice In Your Veins (925)`. The game is already supported, so only the criteria change. Because MCC mixes both achievement types, each achievement replaces the event name and the whole data section.
 
-###### Step 1. Monitor an event of an achievement unlocking and anonymise that event data
-
-```json
-{
-    "ver": "4.0",
-    "name": "Microsoft.XboxLive.T1144039928.MissionCompleted",
-    "time": "REPLACETIME",
-    "iKey": "o:0890af88a9ed4cc886a14f5e174a2827",
-    "ext": {
-        "utc": {
-            "shellId": 1,
-            "eventFlags": 1,
-            "pgName": "XBOX",
-            "flags": 1,
-            "epoch": "1",
-            "seq": REPLACESEQ
-        },
-        "privacy": {
-            "dataType": 1,
-            "isRequired": false
-        },
-        "metadata": {
-            "f": {
-                "baseData": {
-                    "f": {
-                        "properties": {
-                            "f": {
-                                "AchievementId": 1
-                            }
-                        },
-                        "ver": 1
-                    }
-                }
-            },
-            "privTags": 1,
-            "policies": 0
-        },
-        "os": {
-            "bootId": 1,
-            "name": "1",
-            "ver": "1",
-            "expId": "1"
-        },
-        "app": {
-            "id": "U:Microsoft.Chelan_1.3385.0.0_x64__8wekyb3d8bbwe!HaloMCCShipping",
-            "ver": "1.3385.0.0_x64_!2024/01/03:17:50:38!3E58AE2!mccwinstore-win64-shipping.exe",
-            "is1P": 1,
-            "asId": 1
-        },
-        "device": {
-            "localId": "s:11111111-1111-1111-1111-111111111111",
-            "deviceClass": "Windows.Desktop"
-        },
-        "protocol": {
-            "devMake": "1",
-            "devModel": "1",
-            "ticketKeys": [
-                "1"
-            ]
-        },
-        "user": {
-            "localId": "m:11111111111111111"
-        },
-        "loc": {
-            "tz": "00:00"
-        }
-    },
-    "data": {
-        "baseType": "Microsoft.XboxLive.InGame",
-        "baseData": {
-            "name": "MissionCompleted",
-            "serviceConfigId": "77290100-225e-4768-9373-98164430a9f8",
-            "titleId": "1144039928",
-            "userId": "REPLACEXUID",
-            "properties": {
-                "Coop": 0,
-                "DatePlayedUTC": 133583987328905914,
-                "DifficultyId": 1,
-                "GameCategoryId": 18,
-                "HaloTitleId": "HaloReach",
-                "Kills": 257,
-                "MapId": 179,
-                "MissionScore64": 13327,
-                "NumPlayers": 1,
-                "Penalties": 0,
-                "PlayerSectionStats": "{\\\"scores\\\":[0.0,1.0,2.0,3.0,4.0],\\\"interpolatedScores\\\":[0.0,1.0,2.0,3.0,4.0],\\\"times\\\":[0,1,2,3,4],\\\"sectionIDs\\\":[1,2,3,4,5],\\\"deaths\\\":0,\\\"numPlayers\\\":1,\\\"skullMask\\\":0,\\\"skullCount\\\":0}",
-                "SkullUsedFlags": 0,
-                "TimePlayedMS": 1014169,
-                "TotalCoopMissionsComplete": 0,
-                "TotalSoloMissionsComplete": 1
-            },
-            "measurements": {
-                "Multiplier": 1.3916192,
-                "SkullMultiplier": 1
-            }
-        }
-    }
-}
-```
-
-###### Step 2. Figure out the important values within the data section
-
-There are lots of important values in this section however we are only focusing on Par Time, Par score and normal completion achievements. I know this event is for the level winter contingency which I will assume is `MapId` 179. I can assume I will need a `MissionScore64` of >15000 for the Par score achievement and a `TimePlayedMS` of <900000 for the Par time achievement. `Kills` and `DatePlayedUTC` are also important values but have no bearing on the achievement criteria for the achievements we are currently working on
-
-###### Step 3. Create the template
-
-Step not required as MCC is already supported
-
-###### Step 4. Create the data
-
-Step not required as MCC is already supported
-
-###### Step 5. Add the achievement criteria
-
-I will be adding three achievements here. Due to MCC having both bad luck and good luck achievements I need to replace the event name and data section for every achievement. These three achievements will be: `We're Just Getting Started (900)`, `Winter Urgency(915)` `Ice In Your Veins(925)`
+The `MapId` stays 179 (Winter Contingency). Achievement 900 needs a `MissionScore64` of 12750-14999 and a `TimePlayedMS` above 900000. Achievement 915 needs the same score window and a `TimePlayedMS` under 900000. Achievement 925 needs a `MissionScore64` of 15001-17250.
 
 ```json
 "900": {
@@ -1013,6 +758,6 @@ I will be adding three achievements here. Due to MCC having both bad luck and go
     }
 ```
 
-### Stats Editor
+### Stats editor
 
-This section is under construction.
+Under construction.
