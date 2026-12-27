@@ -39,7 +39,7 @@ public class EventsTokenTests : IDisposable
 
     [Theory]
     [InlineData("XBL3.0 x=1234567890;bare-captured-token", "x:XBL3.0 x=1234567890;bare-captured-token")]
-    [InlineData("XBL3.0 x=1234567890;already-prefixed", "x:XBL3.0 x=1234567890;already-prefixed")]
+    [InlineData("x:XBL3.0 x=1234567890;already-prefixed", "x:XBL3.0 x=1234567890;already-prefixed")]
     [InlineData("", "")]
     [InlineData(null, null)]
     public void NormalizeEventsToken_AddsMissingX_Prefix(string? input, string? expected)
