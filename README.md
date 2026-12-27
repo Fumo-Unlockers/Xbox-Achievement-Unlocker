@@ -20,8 +20,6 @@ Unlock achievements on Microsoft/Xbox games with ease. This tool is inspired by 
   - [Features](#features)
   - [Screenshots](#screenshots)
   - [Events Guide](#events-guide)
-  - [Usage Guide](#usage-guide)
-  - [Future Improvements](#future-improvements)
   - [Join Our Discord Server](#join-our-discord-server)
   - [License](#license)
   - [Sponsors](#sponsors)
@@ -29,7 +27,7 @@ Unlock achievements on Microsoft/Xbox games with ease. This tool is inspired by 
 
 ## About Xbox Achievement Unlocker
 
-There are numerous paid services offering tools or services to unlock a full game's achievements on your account. Xbox Achievement Unlocker is a free alternative that doesn't randomly add gamerscore from arbitrary games or charge you to unlock a game's achievements.
+Many paid services offer to unlock a full game's achievements on your account. Xbox Achievement Unlocker is a free alternative that does not add gamerscore from arbitrary games and does not charge you.
 
 ## How It Works
 
@@ -63,14 +61,9 @@ You sign in with your Microsoft account and the tool exchanges that session for 
 
 Event-based achievements work out of the box: sign in, press **Refresh Event Token** on the Settings page, and unlock from the Achievements page. See [Events](./Doc/Events.md) for the full guide, the token classes, and troubleshooting.
 
-## Future Improvements
-
-- Stats editor
-- Support for Event based stats
-
 ## Join Our Discord Server
 
-Feel free to join our [Discord server][discord-invite] for updates and discussions.
+Join our [Discord server][discord-invite] for updates and discussions.
 
 ## License
 
