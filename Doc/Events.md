@@ -56,7 +56,10 @@ The capture ran before you signed in, so the app had no reference token to verif
 Check the class in the status line. Only `OAuthSession`, `CapturedPartyVerified`, and `Unknown` may fire. If the class shows BLOCKED, re-acquire the token.
 
 **Do I need Wireshark or Frida?**
-No. The tool mints its own token. Wireshark and Frida are only for the advanced workflow: reading raw events from a game to add support for it.
+No. Older versions of this guide had you copy your events token out of a Wireshark capture; the tool mints its own token now, so that entire workflow is gone. Wireshark and Frida are only for the advanced workflow: reading raw events from a game to add support for it.
+
+**The old guide said to grab the token from Wireshark - should I still do that?**
+No. That method stopped being reliable when Xbox changed the certificate its game telemetry uses, and a copied token can carry capture artifacts that make Xbox drop it silently. Press **Refresh Event Token** instead.
 
 **Why does the unlock say "sent" instead of "unlocked"?**
 The events endpoint accepts an event and then processes it asynchronously. A 200 response does not prove the achievement credited, so the app polls the achievements API before reporting success.
