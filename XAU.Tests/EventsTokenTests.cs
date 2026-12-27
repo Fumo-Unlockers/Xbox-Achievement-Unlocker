@@ -68,13 +68,105 @@ public class EventsTokenTests : IDisposable
     public void ShouldBlockEventFire_BlocksOnlyCapturedGameSessionTokens()
     {
         // Captured game-session tickets are accepted by the events endpoint with 200/acc:1 but
-        // silently dropped (never credited), so only that class must be blocked from firing.
+        // silently dropped (never credited), so that class must be blocked from firing.
         Assert.True(HomeViewModel.ShouldBlockEventFire(HomeViewModel.EventsTokenClass.CapturedGameSession));
+        // The Gaming Services cache exchange mints the same accepted-but-dropped behavior
+        // (proven ~600 accepted fires, zero credits), so it is blocked like a capture.
+        Assert.True(HomeViewModel.ShouldBlockEventFire(HomeViewModel.EventsTokenClass.CacheExchange));
         // The proven OAuth-session exchange path must never be blocked.
         Assert.False(HomeViewModel.ShouldBlockEventFire(HomeViewModel.EventsTokenClass.OAuthSession));
         // Manually pasted tokens and legacy settings files have an unknown origin: allowed.
         Assert.False(HomeViewModel.ShouldBlockEventFire(HomeViewModel.EventsTokenClass.Unknown));
         Assert.False(HomeViewModel.ShouldBlockEventFire(HomeViewModel.EventsTokenClass.None));
+    }
+
+    [Theory]
+    [InlineData(HomeViewModel.EventsTokenClass.CapturedGameSession, false)]
+    [InlineData(HomeViewModel.EventsTokenClass.CacheExchange, false)]
+    [InlineData(HomeViewModel.EventsTokenClass.OAuthSession, true)]
+    [InlineData(HomeViewModel.EventsTokenClass.Unknown, true)]
+    [InlineData(HomeViewModel.EventsTokenClass.None, true)]
+    public void EventFiresAllowedFor_MatchesTheBlockedFirePolicy(HomeViewModel.EventsTokenClass cls, bool allowed)
+    {
+        Assert.Equal(allowed, !HomeViewModel.ShouldBlockEventFire(cls));
+    }
+
+    [Theory]
+    [InlineData(true, "1234567890", false, true)]
+    [InlineData(false, "1234567890", false, false)]
+    [InlineData(true, "", false, false)]
+    [InlineData(true, "   ", false, false)]
+    [InlineData(true, null, false, false)]
+    [InlineData(true, "1234567890", true, false)]
+    public void IsTokenAcquisitionAvailable_RequiresLoginKnownXuidAndIdle(
+        bool loggedIn, string? xuid, bool acquisitionRunning, bool expected)
+    {
+        Assert.Equal(expected, HomeViewModel.IsTokenAcquisitionAvailable(loggedIn, xuid, acquisitionRunning));
+    }
+
+    [Fact]
+    public void ShouldBlockEventFire_AllowsAPartyVerifiedCapture()
+    {
+        // A capture verified against a freshly minted events-party reference credits (the
+        // November behavior restored); only unverified captured classes stay blocked.
+        Assert.False(HomeViewModel.ShouldBlockEventFire(HomeViewModel.EventsTokenClass.CapturedPartyVerified));
+    }
+
+    [Theory]
+    [InlineData(HomeViewModel.EventsTokenClass.OAuthSession, "OAuthSession", "credits")]
+    [InlineData(HomeViewModel.EventsTokenClass.CapturedGameSession, "CapturedGameSession", "silently dropped")]
+    [InlineData(HomeViewModel.EventsTokenClass.CacheExchange, "CacheExchange", "silently dropped")]
+    [InlineData(HomeViewModel.EventsTokenClass.Unknown, "Unknown", "manually supplied")]
+    [InlineData(HomeViewModel.EventsTokenClass.None, "None", "")]
+    public void DescribeEventsTokenClass_NamesTheClassAndItsCreditBehavior(
+        HomeViewModel.EventsTokenClass cls, string containsName, string containsBehavior)
+    {
+        string description = HomeViewModel.DescribeEventsTokenClass(cls);
+        Assert.Contains(containsName, description);
+        if (containsBehavior.Length > 0)
+            Assert.Contains(containsBehavior, description);
+    }
+
+    [Fact]
+    public void DescribeEventFirePolicy_BlockedClassesStateBlocked()
+    {
+        Assert.Contains("BLOCKED", HomeViewModel.DescribeEventFirePolicy(HomeViewModel.EventsTokenClass.CacheExchange));
+        Assert.Contains("BLOCKED", HomeViewModel.DescribeEventFirePolicy(HomeViewModel.EventsTokenClass.CapturedGameSession));
+        Assert.Contains("allowed", HomeViewModel.DescribeEventFirePolicy(HomeViewModel.EventsTokenClass.OAuthSession));
+    }
+
+    [Fact]
+    public void FormatGrantExpiry_FutureGrantShowsExpiry_PastOrMissingShowsFallback()
+    {
+        var now = new DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc);
+        Assert.StartsWith("expires ", HomeViewModel.FormatGrantExpiry(now.AddHours(1), now));
+        Assert.Equal("expires: unknown/expired", HomeViewModel.FormatGrantExpiry(now.AddHours(-1), now));
+        Assert.Equal("expires: unknown/expired", HomeViewModel.FormatGrantExpiry(null, now));
+    }
+
+    [Fact]
+    public void ComposeEventsTokenClassStatus_NoTokenPromptsAcquisition()
+    {
+        string status = HomeViewModel.ComposeEventsTokenClassStatus(
+            HomeViewModel.EventsTokenClass.None, hasToken: false, null, DateTime.UtcNow);
+        Assert.Contains("No events token", status);
+    }
+
+    [Fact]
+    public void ComposeEventsTokenClassStatus_WithTokenShowsClassExpiryAndFirePolicy()
+    {
+        var now = new DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc);
+        string status = HomeViewModel.ComposeEventsTokenClassStatus(
+            HomeViewModel.EventsTokenClass.OAuthSession, hasToken: true, now.AddHours(1), now);
+
+        Assert.Contains("OAuthSession", status);
+        Assert.Contains("expires ", status);
+        Assert.Contains("event fires allowed", status);
+
+        string blocked = HomeViewModel.ComposeEventsTokenClassStatus(
+            HomeViewModel.EventsTokenClass.CacheExchange, hasToken: true, now.AddHours(1), now);
+        Assert.Contains("CacheExchange", blocked);
+        Assert.Contains("BLOCKED", blocked);
     }
 
     [Fact]
@@ -94,6 +186,8 @@ public class EventsTokenTests : IDisposable
 
     [Theory]
     [InlineData("CapturedGameSession", HomeViewModel.EventsTokenClass.CapturedGameSession)]
+    [InlineData("CapturedPartyVerified", HomeViewModel.EventsTokenClass.CapturedPartyVerified)]
+    [InlineData("CacheExchange", HomeViewModel.EventsTokenClass.CacheExchange)]
     [InlineData("OAuthSession", HomeViewModel.EventsTokenClass.OAuthSession)]
     [InlineData("Unknown", HomeViewModel.EventsTokenClass.Unknown)]
     [InlineData("None", HomeViewModel.EventsTokenClass.None)]

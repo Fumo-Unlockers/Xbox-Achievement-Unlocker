@@ -807,12 +807,12 @@ namespace XAU.ViewModels.Pages
                 // success; the OAuth-session exchange (EventTokenExchange) mints the class that credits.
                 if (HomeViewModel.ShouldBlockEventFire(HomeViewModel.CurrentEventsTokenClass))
                 {
-                    HomeViewModel.EventsLog("Event fire blocked: the current events token is a captured game-session ticket (accepted by Xbox but dropped -- never credited).");
+                    HomeViewModel.EventsLog("Event fire blocked: the current events token class is accepted by Xbox but silently dropped (never credited) -- mint an OAuthSession token instead.");
                     ContentDialogResult result = await _contentDialogService.ShowSimpleDialogAsync(
                         new SimpleContentDialogCreateOptions()
                         {
                             Title = "Error: This events token will not unlock achievements",
-                            Content = "This token came from a game capture. Xbox accepts it but silently drops it, so the unlock will never save. " +
+                            Content = "This token's class is accepted by Xbox but silently dropped (a game-capture or Gaming Services cache token), so the unlock will never save. " +
                                       "Sign in with your Microsoft account to mint an events token (Settings > events token).",
                             PrimaryButtonText = "Go to Settings",
                             CloseButtonText = "Close",

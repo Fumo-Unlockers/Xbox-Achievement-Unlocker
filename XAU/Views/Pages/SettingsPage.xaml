@@ -347,6 +347,50 @@
                     </Grid>
                 </ui:Anchor>
                 <ui:Anchor
+                    Margin="-16,0,-16,0"
+                    Padding="16"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Background="Transparent"
+                    BorderThickness="0,1,0,1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <!-- * column for the status line: a variable TextBlock in an Auto
+                                 column would widen and push the buttons off-card -->
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0" x:Name="GetEventsTokenRecommendedButton" Content="Get event token (recommended)" Click="GetEventsTokenRecommended_OnClick" Margin="0,0,8,0" />
+                        <ui:Button Grid.Column="1" x:Name="GetEventsTokenLegacyButton" Content="Get Solitaire token (legacy)" Click="GetEventsTokenLegacy_OnClick" Margin="0,0,12,0" />
+                        <ui:TextBlock
+                            Grid.Column="2"
+                            x:Name="EventsTokenClassStatus"
+                            VerticalAlignment="Center"
+                            TextWrapping="WrapWithOverflow"
+                            Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                </ui:Anchor>
+                <ui:Anchor
+                    Margin="-16,0,-16,0"
+                    Padding="16"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Background="Transparent"
+                    BorderThickness="0,1,0,1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBlock
+                            Grid.Column="1"
+                            TextWrapping="WrapWithOverflow"
+                            Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                            Text="Legacy: captures Solitaire's token (the game launches and you play during the capture window). The capture is party-verified against a freshly minted events token; unverified captures are accepted by Xbox but often silently dropped. The recommended button needs no game." />
+                    </Grid>
+                </ui:Anchor>
+                <ui:Anchor
                     Margin="-16,0,-16,-16"
                     Padding="16"
                     HorizontalAlignment="Stretch"

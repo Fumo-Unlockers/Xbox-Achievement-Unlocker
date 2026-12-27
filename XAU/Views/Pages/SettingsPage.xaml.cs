@@ -171,6 +171,61 @@ namespace XAU.Views.Pages
             _homeViewModel.ScanForEventsTokenManual();
         }
 
+        private async void GetEventsTokenRecommended_OnClick(object sender, RoutedEventArgs e) =>
+            await RunTokenAcquisitionAsync(_homeViewModel.AcquireEventsTokenRecommendedAsync);
+
+        private async void GetEventsTokenLegacy_OnClick(object sender, RoutedEventArgs e) =>
+            await RunTokenAcquisitionAsync(_homeViewModel.AcquireEventsTokenLegacyCaptureAsync);
+
+        /// <summary>
+        /// Shared runner for both acquisition buttons: single-flight (the VM also guards), both
+        /// buttons disabled while running, and the result reported as a snackbar plus a status
+        /// line refresh. The VM method owns the actual acquire/apply/persist logic.
+        /// </summary>
+        private async Task RunTokenAcquisitionAsync(
+            Func<Task<(bool Success, string Message)>> acquire)
+        {
+            if (!HomeViewModel._isLoggedIn)
+            {
+                _snackbarService.Show(
+                    "Not Logged In",
+                    "You must be logged in before acquiring an events token.",
+                    ControlAppearance.Danger,
+                    new SymbolIcon(SymbolRegular.ErrorCircle24));
+                return;
+            }
+            if (_homeViewModel.TokenAcquisitionRunning)
+                return;
+
+            GetEventsTokenRecommendedButton.IsEnabled = false;
+            GetEventsTokenLegacyButton.IsEnabled = false;
+            EventsTokenClassStatus.Text = "Acquiring events token...";
+            EventsTokenClassStatus.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Colors.Orange);
+            try
+            {
+                var (success, message) = await acquire();
+                _snackbarService.Show(
+                    success ? "Events Token Acquired" : "Events Token Not Acquired",
+                    message,
+                    success ? ControlAppearance.Success : ControlAppearance.Caution,
+                    new SymbolIcon(success ? SymbolRegular.Checkmark24 : SymbolRegular.Warning24));
+            }
+            catch (Exception ex)
+            {
+                _snackbarService.Show(
+                    "Events Token Error",
+                    $"{ex.GetType().Name}: {ex.Message}",
+                    ControlAppearance.Danger,
+                    new SymbolIcon(SymbolRegular.ErrorCircle24));
+            }
+            finally
+            {
+                GetEventsTokenRecommendedButton.IsEnabled = true;
+                GetEventsTokenLegacyButton.IsEnabled = true;
+                UpdateEventsTokenStatus();
+            }
+        }
+
         private void UpdateEventsTokenStatus()
         {
             if (HomeViewModel.IsEventsTokenValid())
@@ -198,6 +253,19 @@ namespace XAU.Views.Pages
             }
 
             UpdateEventsTokenTimestamps();
+            UpdateEventsTokenClassStatus();
+        }
+
+        /// <summary>
+        /// The class/expiry/fire-policy line next to the acquisition buttons.
+        /// </summary>
+        private void UpdateEventsTokenClassStatus()
+        {
+            EventsTokenClassStatus.Text = HomeViewModel.ComposeEventsTokenClassStatus(
+                HomeViewModel.CurrentEventsTokenClass,
+                !string.IsNullOrEmpty(AchievementsViewModel.EventsToken),
+                HomeViewModel.EventsTokenExpiresAtUtc,
+                DateTime.UtcNow);
         }
 
         private void UpdateEventsTokenTimestamps()
