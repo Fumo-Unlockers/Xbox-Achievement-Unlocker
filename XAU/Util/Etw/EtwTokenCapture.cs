@@ -50,8 +50,37 @@ namespace XAU.Util.Etw
         }
 
         /// <summary>
-        /// One-shot: start trace, wait, stop, extract, cleanup. Returns token or null.
+        /// One-shot like <see cref="Capture"/>, but returns every candidate sorted by score
+        /// so the caller can party-verify each one instead of trusting the scorer's winner.
         /// </summary>
+        public static List<string> CaptureAll(int captureSeconds)
+        {
+            HomeViewModel.EventsLog($"Starting ETW capture for {captureSeconds}s...");
+
+            Cleanup();
+
+            string method = Start();
+            if (method == null)
+            {
+                HomeViewModel.EventsLog("Failed to start ETW trace (not running as admin?)");
+                return new List<string>();
+            }
+            HomeViewModel.EventsLog($"ETW started via {method}");
+
+            Thread.Sleep(captureSeconds * 1000);
+
+            Stop(method);
+
+            // Give it a moment to flush
+            Thread.Sleep(2000);
+
+            var tokens = ExtractTokenCandidates();
+
+            CleanupFiles();
+
+            return tokens;
+        }
+
         public static string Capture(int captureSeconds)
         {
             HomeViewModel.EventsLog($"Starting ETW capture for {captureSeconds}s...");
@@ -291,15 +320,46 @@ namespace XAU.Util.Etw
             // Sort by score descending
             candidates.Sort((a, b) => b.score.CompareTo(a.score));
 
-            HomeViewModel.EventsLog($"Found {candidates.Count} candidate(s):");
-            foreach (var (token, score) in candidates.Take(5))
+            HomeViewModel.EventsLog($"Found {candidates.Count} candidate(s); party histogram:");
+            foreach (var group in candidates
+                         .Select(c => DescribeJweHeader(c.token))
+                         .GroupBy(d => d)
+                         .OrderByDescending(g => g.Count()))
             {
-                int semi = token.IndexOf(';');
-                string hash = semi > 0 ? token.Substring(token.IndexOf("x=") + 2, semi - token.IndexOf("x=") - 2) : "?";
-                HomeViewModel.EventsLog($"  score={score}, len={token.Length}, hash={hash}");
+                HomeViewModel.EventsLog($"  x{group.Count()}: {group.Key}");
             }
 
             return candidates.Select(c => c.token).Distinct().ToList();
+        }
+
+        /// <summary>
+        /// Masked description of a token's JWE header (x5t cert thumbprint, cty, alg) for the
+        /// capture diagnostics: per-candidate party evidence. The token's user hash is NOT
+        /// logged; only the first 4 characters of the public certificate thumbprint are, which
+        /// identifies the relying party without exposing anything account-specific.
+        /// </summary>
+        internal static string DescribeJweHeader(string token)
+        {
+            try
+            {
+                int semi = token.IndexOf(';');
+                if (semi < 0) return "no-jwe";
+                string jwe = token[(semi + 1)..];
+                string[] parts = jwe.Split('.');
+                if (parts.Length < 5) return $"jwe-segments={parts.Length}";
+                string headerJson = System.Text.Encoding.UTF8.GetString(
+                    Convert.FromBase64String(parts[0].Replace('-', '+').Replace('_', '/').PadRight(
+                        parts[0].Length + (4 - parts[0].Length % 4) % 4, '=')));
+                var header = Newtonsoft.Json.Linq.JObject.Parse(headerJson);
+                string x5t = header.Value<string>("x5t") ?? "?";
+                string cty = header.Value<string>("cty") ?? "-";
+                string alg = header.Value<string>("alg") ?? "-";
+                return $"x5t={(x5t.Length > 4 ? x5t[..4] + "..." : x5t)}, cty={cty}, alg={alg}";
+            }
+            catch
+            {
+                return "jwe-header-unreadable";
+            }
         }
 
         public static string ExtractTokens()

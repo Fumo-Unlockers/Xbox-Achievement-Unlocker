@@ -801,6 +801,29 @@ namespace XAU.ViewModels.Pages
                     return;
                 }
 
+                // A token captured from a running game is minted for that game's relying party.
+                // The events endpoint accepts the envelope with HTTP 200 but the pipeline silently
+                // drops it, so the unlock never saves. Block the fire instead of falsely reporting
+                // success; the OAuth-session exchange (EventTokenExchange) mints the class that credits.
+                if (HomeViewModel.ShouldBlockEventFire(HomeViewModel.CurrentEventsTokenClass))
+                {
+                    HomeViewModel.EventsLog("Event fire blocked: the current events token class is accepted by Xbox but silently dropped (never credited) -- mint an OAuthSession token instead.");
+                    ContentDialogResult result = await _contentDialogService.ShowSimpleDialogAsync(
+                        new SimpleContentDialogCreateOptions()
+                        {
+                            Title = "Error: This events token will not unlock achievements",
+                            Content = "This token's class is accepted by Xbox but silently dropped (a game-capture or Gaming Services cache token), so the unlock will never save. " +
+                                      "Sign in with your Microsoft account to mint an events token (Settings > events token).",
+                            PrimaryButtonText = "Go to Settings",
+                            CloseButtonText = "Close",
+                        });
+
+                    if (result == ContentDialogResult.Primary)
+                        _navigationService.Navigate(typeof(SettingsPage));
+
+                    return;
+                }
+
                 // TODO: move this over to the rest api?
                 string templatePath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) + $"\\XAU\\Events\\{TitleIDOverride}.json";
                 if (!File.Exists(templatePath))
@@ -874,12 +897,28 @@ namespace XAU.ViewModels.Pages
                 {
                     await _xboxRestAPI.Value.UnlockEventBasedAchievement(EventsToken, bodyconverted);
 
-                    _snackbarService.Show("Achievement Unlocked", $"{DGAchievements[AchievementIndex].Name} has been unlocked",
-                        ControlAppearance.Success, new SymbolIcon(SymbolRegular.Checkmark24), _snackbarDuration);
-                    DGAchievements[AchievementIndex].IsUnlockable = false;
-                    DGAchievements[AchievementIndex].ProgressState = "Achieved";
-                    DGAchievements[AchievementIndex].DateUnlocked = DateTime.Now;
-                    CollectionViewSource.GetDefaultView(DGAchievements).Refresh();
+                    // HTTP 200 from the events endpoint means "accepted", not "unlocked": the
+                    // pipeline can silently drop the envelope (200/acc:1, no crediting). Report a
+                    // pending state and only claim success once the achievements API confirms it.
+                    _snackbarService.Show("Sent - waiting for Xbox to process...",
+                        $"{DGAchievements[AchievementIndex].Name} was sent to Xbox; checking if it credits...",
+                        ControlAppearance.Info, new SymbolIcon(SymbolRegular.Info24), _snackbarDuration);
+
+                    if (await WaitForEventCreditAsync(AchievementIndex))
+                    {
+                        _snackbarService.Show("Achievement Unlocked", $"{DGAchievements[AchievementIndex].Name} has been unlocked",
+                            ControlAppearance.Success, new SymbolIcon(SymbolRegular.Checkmark24), _snackbarDuration);
+                        DGAchievements[AchievementIndex].IsUnlockable = false;
+                        DGAchievements[AchievementIndex].ProgressState = "Achieved";
+                        DGAchievements[AchievementIndex].DateUnlocked = DateTime.Now;
+                        CollectionViewSource.GetDefaultView(DGAchievements).Refresh();
+                    }
+                    else
+                    {
+                        _snackbarService.Show("Sent but not credited - see log",
+                            $"{DGAchievements[AchievementIndex].Name} was accepted by Xbox but did not credit yet. See Documents\\XAU\\events_debug.log.",
+                            ControlAppearance.Caution, new SymbolIcon(SymbolRegular.Warning24), _snackbarDuration);
+                    }
                 }
                 catch
                 {
@@ -890,6 +929,36 @@ namespace XAU.ViewModels.Pages
 
             }
 
+        }
+
+        private static readonly TimeSpan EventCreditPollInterval = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan EventCreditMaxWait = TimeSpan.FromSeconds(90);
+
+        /// <summary>
+        /// Polls the achievements API for the target achievement so an event-based fire is only
+        /// reported as unlocked once Xbox has actually credited it (the events endpoint returns
+        /// 200 even when it silently drops the envelope).
+        /// </summary>
+        private async Task<bool> WaitForEventCreditAsync(int AchievementIndex)
+        {
+            var achievement = DGAchievements[AchievementIndex];
+            var deadline = DateTime.UtcNow + EventCreditMaxWait;
+            while (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(EventCreditPollInterval);
+                try
+                {
+                    var response = await _xboxRestAPI.Value.GetAchievementsForTitleAsync(HomeViewModel.XUIDOnly, TitleIDOverride);
+                    var match = response?.achievements?.FirstOrDefault(a => a.id == achievement.ID.ToString());
+                    if (match != null && string.Equals(match.progressState, StringConstants.Achieved, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                catch (Exception ex)
+                {
+                    HomeViewModel.EventsLog($"Credit poll failed ({ex.GetType().Name}: {ex.Message}); retrying.");
+                }
+            }
+            return false;
         }
 
         [RelayCommand]

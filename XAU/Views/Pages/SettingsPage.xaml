@@ -294,7 +294,7 @@
                     <ui:TextBlock
                         Grid.Row="1"
                         Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Fetches the events token automatically. No game needs to be running."
+                        Text="Refresh Event Token mints the token from your Microsoft session. The Solitaire capture is a fallback only -- it never runs automatically."
                         TextWrapping="WrapWithOverflow" />
                 </Grid>
             </ui:CardExpander.Header>
@@ -336,14 +336,56 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ui:Button Grid.Column="0" x:Name="GrabEventsTokenButton" Content="Manually Refresh Token" Click="GrabEventsToken_OnClick" />
-                        <TextBlock Grid.Column="1" />
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock Text="Auto Refresh" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <ui:ToggleSwitch
                                 Command="{Binding ViewModel.SaveSettingsCommand}"
                                 IsChecked="{Binding ViewModel.AutoGrabEventsToken, Mode=TwoWay}" />
                         </StackPanel>
+                    </Grid>
+                </ui:Anchor>
+                <ui:Anchor
+                    Margin="-16,0,-16,0"
+                    Padding="16"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Background="Transparent"
+                    BorderThickness="0,1,0,1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <!-- * column for the status line: a variable TextBlock in an Auto
+                                 column would widen and push the buttons off-card -->
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0" x:Name="GetEventsTokenRecommendedButton" Content="Refresh Event Token" Click="GetEventsTokenRecommended_OnClick" Margin="0,0,8,0" />
+                        <ui:Button Grid.Column="1" x:Name="GetEventsTokenLegacyButton" Content="Get Solitaire Token (fallback)" Click="GetEventsTokenLegacy_OnClick" Margin="0,0,12,0" />
+                        <ui:TextBlock
+                            Grid.Column="2"
+                            x:Name="EventsTokenClassStatus"
+                            VerticalAlignment="Center"
+                            TextWrapping="WrapWithOverflow"
+                            Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+                </ui:Anchor>
+                <ui:Anchor
+                    Margin="-16,0,-16,0"
+                    Padding="16"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Background="Transparent"
+                    BorderThickness="0,1,0,1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBlock
+                            Grid.Column="1"
+                            TextWrapping="WrapWithOverflow"
+                            Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                            Text="Fallback: launches Solitaire and captures tokens from its traffic while you play during the window. Every candidate is verified against the events party before use. The Refresh button needs no game." />
                     </Grid>
                 </ui:Anchor>
                 <ui:Anchor

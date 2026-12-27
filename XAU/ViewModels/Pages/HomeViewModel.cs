@@ -33,7 +33,7 @@ namespace XAU.ViewModels.Pages
 
     public partial class HomeViewModel : ObservableObject, INavigationAware
     {
-        public static string ToolVersion = "26.12.27";
+        public static string ToolVersion = "26.12.27.1";
         public static string EventsVersion = "1.0";
 
         //attach vars
@@ -974,6 +974,76 @@ namespace XAU.ViewModels.Pages
         // captured token), in which case only the 23h age rule drives the refresh.
         private static DateTime _eventsGrantExpiresAt = DateTime.MinValue;
 
+        /// <summary>
+        /// Where the current events token came from. Captured game-session tickets (the
+        /// Solitaire ETW grab) are minted for the game's relying party: the events endpoint
+        /// accepts them with 200/acc:1 but the pipeline silently drops them, so achievements
+        /// never credit. Only the OAuth-session exchange (EventTokenExchange) mints a token
+        /// class the events pipeline credits.
+        /// </summary>
+        public enum EventsTokenClass { None, CapturedGameSession, CapturedPartyVerified, CacheExchange, OAuthSession, Unknown }
+
+        private static EventsTokenClass _eventsTokenClass = EventsTokenClass.None;
+        public static EventsTokenClass CurrentEventsTokenClass => _eventsTokenClass;
+
+        public static void SetEventsTokenClass(EventsTokenClass cls)
+        {
+            _eventsTokenClass = cls;
+        }
+
+        // Pure policy seam: event-based fires must not run on a token class Xbox accepts with
+        // 200/acc:1 but silently drops (never credits): captured game-session tickets AND the
+        // Gaming Services cache exchange (its Utoken carries no events-party provenance). Only
+        // the OAuth-session exchange (EventTokenExchange) and a capture whose JWE party was
+        // verified against a freshly minted reference grant (CapturedPartyVerified) credit.
+        // Unknown (manually pasted or restored from older settings files) stays allowed so
+        // proven flows don't regress.
+        internal static bool ShouldBlockEventFire(EventsTokenClass cls)
+            => cls is EventsTokenClass.CapturedGameSession or EventsTokenClass.CacheExchange;
+
+        /// <summary>
+        /// Whether the Settings token-acquisition buttons may start: signed in with a known
+        /// XUID and no acquisition already running.
+        /// </summary>
+        public static bool IsTokenAcquisitionAvailable(bool loggedIn, string? xuid, bool acquisitionRunning) =>
+            loggedIn && !string.IsNullOrWhiteSpace(xuid) && !acquisitionRunning;
+
+        /// <summary>Human description of an events token class for the Settings status line.</summary>
+        internal static string DescribeEventsTokenClass(EventsTokenClass cls) => cls switch
+        {
+            EventsTokenClass.OAuthSession => "OAuthSession",
+            EventsTokenClass.CapturedPartyVerified => "CapturedPartyVerified",
+            EventsTokenClass.CapturedGameSession => "CapturedGameSession",
+            EventsTokenClass.CacheExchange => "CacheExchange",
+            EventsTokenClass.Unknown => "Unknown (manually supplied)",
+            _ => "None",
+        };
+
+        /// <summary>What the current token class will be used for (the event-fire policy).</summary>
+        internal static string DescribeEventFirePolicy(EventsTokenClass cls) =>
+            ShouldBlockEventFire(cls)
+                ? "event fires BLOCKED (Xbox accepts but never credits)"
+                : "event fires allowed";
+
+        /// <summary>
+        /// Formats a grant expiry for the status line; an absent or already-passed expiry
+        /// shows the fallback text instead of a stale time.
+        /// </summary>
+        internal static string FormatGrantExpiry(DateTime? expiryUtc, DateTime nowUtc) =>
+            expiryUtc is { } expiry && expiry > nowUtc
+                ? $"expires {expiry.ToLocalTime():g}"
+                : "expires: unknown/expired";
+
+        /// <summary>
+        /// The one-line status shown next to the acquisition buttons: token class, expiry and
+        /// whether event fires will use it. Pure so the composition itself is testable.
+        /// </summary>
+        internal static string ComposeEventsTokenClassStatus(
+            EventsTokenClass cls, bool hasToken, DateTime? grantExpiryUtc, DateTime nowUtc) =>
+            !hasToken
+                ? "No events token -- use a button above to acquire one."
+                : $"{DescribeEventsTokenClass(cls)} | {FormatGrantExpiry(grantExpiryUtc, nowUtc)} | {DescribeEventFirePolicy(cls)}";
+
         internal static bool TryApplyCapturedEventsToken(string? captured, ref string? current,
             ref DateTime obtainedAtUtc, DateTime nowUtc)
         {
@@ -1010,6 +1080,7 @@ namespace XAU.ViewModels.Pages
                     Settings.CachedEventsToken = AchievementsViewModel.EventsToken;
                     Settings.EventsTokenObtainedAt = _eventsTokenObtainedAt;
                     Settings.EventsUserHash = _eventsUserHash;
+                    Settings.EventsTokenClass = _eventsTokenClass.ToString();
                     File.WriteAllText(SettingsFilePath, JsonConvert.SerializeObject(Settings));
                 }
                 return true;
@@ -1072,6 +1143,7 @@ namespace XAU.ViewModels.Pages
                     AchievementsViewModel.EventsToken = null;
                     _eventsTokenObtainedAt = DateTime.MinValue;
                     _eventsGrantExpiresAt = DateTime.MinValue;
+                    _eventsTokenClass = EventsTokenClass.None;
                     PersistEventsToken();
                     continue;
                 }
@@ -1097,47 +1169,15 @@ namespace XAU.ViewModels.Pages
                         EventsLog("Token missing/invalid, refreshing...");
 
                     // PRIMARY: refresh the saved Microsoft session and exchange its access token
-                    // into an XSTS ticket for http://events.xboxlive.com, the same console/mobile
-                    // app flow. That relying party is the one the events pipeline validates; a
-                    // ticket for any other party is accepted by the telemetry endpoint but
-                    // silently dropped.
+                    // into an XSTS ticket for http://events.xboxlive.com (see
+                    // TryExchangeEventsTokenFromMicrosoftAsync for why the relying party matters).
                     bool exchangedFromMicrosoft = false;
                     try
                     {
-                        MicrosoftOAuthResponse? savedOAuth = File.Exists(AuthFilePath) ? readSession() : null;
-                        if (savedOAuth != null && savedOAuth.Validate() && !string.IsNullOrEmpty(savedOAuth.RefreshToken))
-                        {
-                            int generation = Volatile.Read(ref _authGeneration);
-                            // Sync-over-async inside the dedicated worker thread, matching the
-                            // cache mint it replaces; the worker owns its thread, nothing else
-                            // awaits on it.
-                            var fresh = oauth.AuthenticateSilently(savedOAuth.RefreshToken!).GetAwaiter().GetResult();
-                            if (!IsCurrentAuthGeneration(generation))
-                                throw new InvalidOperationException("auth generation changed during the Microsoft refresh.");
-                            writeSession(fresh);
-                            if (string.IsNullOrWhiteSpace(fresh.AccessToken))
-                                throw new InvalidOperationException("Microsoft returned no access token.");
-                            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-                            var grant = XAU.Services.EventTokenExchange.ExchangeAsync(http, fresh.AccessToken, XUIDOnly).GetAwaiter().GetResult();
-                            if (!IsCurrentAuthGeneration(generation))
-                                throw new InvalidOperationException("auth generation changed during the Xbox exchange.");
-                            lock (_authStateLock)
-                            {
-                                if (TryApplyCapturedEventsToken(grant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
-                                        ref _eventsTokenObtainedAt, DateTime.UtcNow))
-                                {
-                                    _eventsUserHash = XUIDOnly;
-                                    _eventsGrantExpiresAt = grant.ExpiresAt.UtcDateTime;
-                                    PersistEventsToken();
-                                    EventsLog($"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt:HH:mm:ss}).");
-                                    exchangedFromMicrosoft = true;
-                                }
-                            }
-                        }
-                        else
-                        {
-                            EventsLog("No saved Microsoft session; the events exchange needs a login.");
-                        }
+                        // Sync-over-async inside the dedicated worker thread (this loop is a
+                        // blocking void); the worker owns its thread, nothing else awaits on it.
+                        exchangedFromMicrosoft = TryExchangeEventsTokenFromMicrosoftAsync(
+                            Volatile.Read(ref _authGeneration)).GetAwaiter().GetResult();
                     }
                     catch (Exception ex)
                     {
@@ -1151,57 +1191,12 @@ namespace XAU.ViewModels.Pages
                         continue;
                     }
 
-                    // FALLBACK: the Solitaire ETW capture (the November flow). It yields the same
-                    // game-session token class the guide uses. The Gaming Services cache mint is
-                    // gone: its Utoken carries no xid and the events pipeline silently drops it
-                    // (200/acc:1, no crediting).
-
-                    // Keep capturing until we get a token or settings change. Take the shared ETW gate
-                    // (with a timeout so we can't wedge behind a long manual grab) so the auto worker and
-                    // the manual button never drive the process-wide trace / Solitaire at the same time.
-                    while (Settings.AutoGrabEventsToken && IsLoggedIn)
-                    {
-                        if (!_etwGate.Wait(TimeSpan.FromSeconds(2)))
-                        {
-                            EventsLog("ETW busy (manual grab in progress?), deferring capture...");
-                            Thread.Sleep(1000);
-                            continue;
-                        }
-                        try
-                        {
-                            // Drive the FULL capture flow (launch Solitaire if needed -> capture its
-                            // telemetry burst -> extract -> close it). The old code called
-                            // EtwTokenCapture.Capture(20) directly, which only listens to network
-                            // traffic: with no game emitting telemetry it captured silence forever and
-                            // the auto refresh never recovered an expired token. This is the exact
-                            // flow the manual button uses, and it is safe under _etwGate (single
-                            // consumer by construction).
-                            int generation = Volatile.Read(ref _authGeneration);
-                            using var capture = CancellationTokenSource.CreateLinkedTokenSource(_eventsCaptureCts.Token);
-                            capture.CancelAfter(TimeSpan.FromMinutes(2));
-                            string? captured = GrabEventsTokenFromSolitaire(capture.Token);
-                            lock (_authStateLock)
-                            {
-                                if (!IsCurrentAuthGeneration(generation))
-                                    continue;
-                                if (TryApplyCapturedEventsToken(captured, ref AchievementsViewModel.EventsToken,
-                                        ref _eventsTokenObtainedAt, DateTime.UtcNow))
-                                {
-                                    _eventsUserHash = XUIDOnly;
-                                    _eventsGrantExpiresAt = DateTime.MinValue; // captured token: grant expiry unknown
-                                    PersistEventsToken();
-                                    EventsLog("Auto capture success (Solitaire telemetry burst).");
-                                    break;
-                                }
-                            }
-                        }
-                        finally
-                        {
-                            _etwGate.Release();
-                        }
-                        EventsLog("Auto capture found no token, retrying in 30s...");
-                        Thread.Sleep(30000);
-                    }
+                    // The Solitaire ETW capture is FALLBACK-ONLY: it never runs automatically
+                    // from this worker (it used to launch Solitaire unbidden whenever the mint
+                    // failed, e.g. on startup). When the mint fails, retry on the next check
+                    // interval; the user can run the capture explicitly from Settings.
+                    EventsLog("Automatic refresh failed to mint a token; will retry next interval. " +
+                              "The Solitaire capture is available manually in Settings if needed.");
                 }
 
                 EventsLog($"Sleeping {EventsTokenCheckInterval.TotalMinutes:F0}m...");
@@ -1211,9 +1206,11 @@ namespace XAU.ViewModels.Pages
 
         /// <summary>
         /// Launches Solitaire (if needed), then continuously captures ETW network traffic
-        /// and scans for the events token until one is found or Solitaire exits.
+        /// and scans for token candidates until some are found or Solitaire exits. Returns
+        /// every candidate (score-sorted); the caller party-verifies each one instead of
+        /// trusting the scorer's winner (which is machine-luck since the Nov 25 filter drop).
         /// </summary>
-        private string? GrabEventsTokenFromSolitaire(CancellationToken cancellationToken)
+        private List<string> GrabEventsTokenFromSolitaire(CancellationToken cancellationToken)
         {
             bool alreadyRunning = Process.GetProcessesByName(ProcessNames.Solitaire).Length > 0;
             bool launchedByUs = false;
@@ -1225,12 +1222,14 @@ namespace XAU.ViewModels.Pages
                 cancellationToken.ThrowIfCancellationRequested();
                 // Start tracing before launching Solitaire so its initial telemetry is captured.
                 SetEventsCaptureStatus("Starting network capture...");
+                if (XboxAppPid() != 0)
+                    EventsLog("Note: the Xbox app is running -- its auth tokens pollute the capture window; closing it gives a cleaner capture.");
                 EtwTokenCapture.Cleanup();
                 method = EtwTokenCapture.Start();
                 if (method == null)
                 {
                     SetEventsCaptureStatus("Failed to start ETW trace (not running as admin?)");
-                    return null;
+                    return new List<string>();
                 }
                 traceRunning = true;
                 if (!alreadyRunning)
@@ -1248,11 +1247,11 @@ namespace XAU.ViewModels.Pages
                     launchedByUs = true;
                     for (int i = 0; i < 15 && Process.GetProcessesByName(ProcessNames.Solitaire).Length == 0; i++)
                         if (cancellationToken.WaitHandle.WaitOne(1000))
-                            return null;
+                            return new List<string>();
                     if (Process.GetProcessesByName(ProcessNames.Solitaire).Length == 0)
                     {
                         SetEventsCaptureStatus("Token capture window did not start");
-                        return null;
+                        return new List<string>();
                     }
                 }
 
@@ -1263,19 +1262,22 @@ namespace XAU.ViewModels.Pages
                 {
                     SetEventsCaptureStatus($"Capturing in progress - open the Xbox app if this persists ({remaining}s)...");
                     if (cancellationToken.WaitHandle.WaitOne(1000))
-                        return null;
+                        return new List<string>();
                 }
                 EtwTokenCapture.Stop(method);
                 traceRunning = false;
                 SetEventsCaptureStatus("Analyzing capture...");
                 if (cancellationToken.WaitHandle.WaitOne(2000))
-                    return null;
-                string? captured = EtwTokenCapture.ExtractTokens();
+                    return new List<string>();
+                List<string> candidates = EtwTokenCapture.ExtractTokenCandidates();
                 EtwTokenCapture.CleanupFiles();
-                if (!string.IsNullOrWhiteSpace(captured))
+                if (candidates.Count > 0)
                 {
-                    SetEventsCaptureStatus("Events token captured!");
-                    return captured;
+                    // Not "captured" yet: a raw candidate only becomes a token after the
+                    // caller's party verification. The old text fired before verification and
+                    // made a rejected capture look like a success that was then cleared.
+                    SetEventsCaptureStatus($"Found {candidates.Count} candidate(s) - verifying which is an events-party token...");
+                    return candidates;
                 }
 
                 int attempt = 0;
@@ -1285,27 +1287,27 @@ namespace XAU.ViewModels.Pages
                     attempt++;
                     SetEventsCaptureStatus($"Attempt {attempt}: play Solitaire! Capturing 20s...");
                     EventsLog($"Capture attempt {attempt}...");
-                    captured = EtwTokenCapture.Capture(20);
-                    if (!string.IsNullOrWhiteSpace(captured))
+                    candidates = EtwTokenCapture.CaptureAll(20);
+                    if (candidates.Count > 0)
                     {
-                        SetEventsCaptureStatus("Events token captured!");
-                        return captured;
+                        SetEventsCaptureStatus($"Found {candidates.Count} candidate(s) - verifying which is an events-party token...");
+                        return candidates;
                     }
                     SetEventsCaptureStatus($"Attempt {attempt} found nothing.");
                     if (cancellationToken.WaitHandle.WaitOne(3000))
                         break;
                 }
                 SetEventsCaptureStatus("No token found - play a game during capture and retry.");
-                return null;
+                return new List<string>();
             }
             catch (OperationCanceledException)
             {
-                return null;
+                return new List<string>();
             }
             catch (Exception ex)
             {
                 EventsLog($"ETW capture failed: {ex.GetType().Name}");
-                return null;
+                return new List<string>();
             }
             finally
             {
@@ -1324,128 +1326,260 @@ namespace XAU.ViewModels.Pages
             }
         }
 
-        /// <summary>
-        /// Manually triggers a scan (from the "Manually Refresh Token" button).
-        /// Works regardless of the auto-grab setting.
-        /// </summary>
-        // Serialises every ETW/Solitaire consumer (the manual grab AND the auto-grab worker).
-        // GrabEventsTokenFromSolitaire drives process-wide ETW sessions, launches/kills Solitaire and
-        // shares eventsTokenFound/EventsToken, so two of them at once stomp each other: one tears down
-        // the trace another is extracting, or one nulls EventsToken right after the other set it.
-        // That is why a burst of clicks (or manual+auto overlap) made "refresh" appear to do nothing.
+        // Serialises every ETW/Solitaire consumer (the fallback capture button). The capture
+        // drives process-wide ETW sessions, launches/kills Solitaire and shares EventsToken,
+        // so two of them at once stomp each other: one tears down the trace another is
+        // extracting, or one nulls EventsToken right after the other set it.
         private readonly SemaphoreSlim _etwGate = new SemaphoreSlim(1, 1);
 
-        // Backed by a volatile field: the single-flight check+set happens on the UI thread (button
-        // clicks) and the clear happens on the background Task, polled by the DispatcherTimer.
-        private volatile bool _manualScanRunning;
-        public bool ManualScanRunning
+        /// <summary>
+        /// The PRIMARY events-token source, shared by the auto worker and the Settings
+        /// "Refresh Event Token" button: refreshes the saved Microsoft
+        /// session and exchanges its access token into an XSTS ticket for
+        /// http://events.xboxlive.com -- the same console/mobile app flow. That relying party
+        /// is the one the events pipeline validates; a ticket for any other party is accepted
+        /// by the telemetry endpoint but silently dropped. Applies the grant tagged OAuthSession.
+        /// Throws when the exchange fails; returns false when no saved session exists.
+        /// </summary>
+        internal async Task<bool> TryExchangeEventsTokenFromMicrosoftAsync(int generation)
         {
-            get => _manualScanRunning;
-            private set => _manualScanRunning = value;
+            EnsureOAuthInitialized();
+            MicrosoftOAuthResponse? savedOAuth = File.Exists(AuthFilePath) ? readSession() : null;
+            if (savedOAuth == null || !savedOAuth.Validate() || string.IsNullOrEmpty(savedOAuth.RefreshToken))
+            {
+                EventsLog("No saved Microsoft session; the events exchange needs a login.");
+                return false;
+            }
+
+            var fresh = await oauth.AuthenticateSilently(savedOAuth.RefreshToken!);
+            if (!IsCurrentAuthGeneration(generation))
+                throw new InvalidOperationException("auth generation changed during the Microsoft refresh.");
+            writeSession(fresh);
+            if (string.IsNullOrWhiteSpace(fresh.AccessToken))
+                throw new InvalidOperationException("Microsoft returned no access token.");
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            var grant = await XAU.Services.EventTokenExchange.ExchangeAsync(http, fresh.AccessToken, XUIDOnly);
+            if (!IsCurrentAuthGeneration(generation))
+                throw new InvalidOperationException("auth generation changed during the Xbox exchange.");
+            lock (_authStateLock)
+            {
+                if (TryApplyCapturedEventsToken(grant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
+                        ref _eventsTokenObtainedAt, DateTime.UtcNow))
+                {
+                    _eventsUserHash = XUIDOnly;
+                    _eventsGrantExpiresAt = grant.ExpiresAt.UtcDateTime;
+                    _eventsTokenClass = EventsTokenClass.OAuthSession;
+                    PersistEventsToken();
+                    EventsLog($"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt.ToLocalTime():HH:mm:ss}).");
+                }
+            }
+            return true;
         }
 
         /// <summary>
-        /// Single-flight gate for the manual "Manually Refresh Token" button: a scan may start only when
-        /// none is already running. Repeated clicks -- or the 3s UI poll re-enabling the button while a
-        /// long Solitaire/ETW capture is still in progress -- are ignored rather than piling up
-        /// concurrent grabs that cancel each other out.
+        /// Applies a captured token with party verification (the 1d9de75 regression fix).
+        /// EVERY candidate is checked in score order -- not just the scorer's winner, which
+        /// since the x5t filter was dropped is machine-luck. A candidate is accepted when its
+        /// JWE party is the November events-RP cert or matches a freshly minted reference
+        /// grant; the first accepted candidate is applied as CapturedPartyVerified (credits).
+        /// When no reference can be minted, the top candidate is applied as
+        /// CapturedGameSession, which stays blocked from event fires. Returns the applied
+        /// class, or null when nothing was applied.
         /// </summary>
-        public static bool ShouldStartManualScan(bool alreadyRunning) => !alreadyRunning;
-
-        public void ScanForEventsTokenManual()
+        internal async Task<EventsTokenClass?> TryApplyValidatedCapturedEventsTokenAsync(List<string>? candidates, int generation)
         {
-            // Synchronous single-flight on the UI thread: set true before Task.Run so an immediate
-            // re-entrant click is refused, and reset in the Task's finally (exactly one owner).
-            if (!ShouldStartManualScan(ManualScanRunning))
-                return;
-            ManualScanRunning = true;
+            if (candidates == null || candidates.Count == 0)
+                return null;
 
-            int generation = Volatile.Read(ref _authGeneration);
-            CancellationToken sessionToken = _eventsCaptureCts.Token;
-            System.Threading.Tasks.Task.Run(async () =>
+            string? referenceJwe = await TryMintReferenceGrantAsync();
+            if (referenceJwe != null)
             {
-                bool entered = false;
-                try
+                foreach (var candidate in candidates)
                 {
-                    // Manual and automatic captures share the same process-wide ETW trace.
-                    _etwGate.Wait(sessionToken);
-                    entered = true;
-                    lock (_authStateLock)
-                    {
-                        if (!IsCurrentAuthGeneration(generation))
-                            return;
-                        AchievementsViewModel.EventsToken = null;
-                        _eventsTokenObtainedAt = DateTime.MinValue;
-                    }
+                    if (!XAU.Services.CapturedTokenPartyValidator.CandidateMatchesReference(
+                            XAU.Services.CapturedTokenPartyValidator.ExtractJwe(candidate), referenceJwe))
+                        continue;
+                    EventsLog("Captured candidate party-verified (November events cert or fresh reference match).");
+                    SetEventsCaptureStatus("Events token captured and party-verified - event fires allowed.");
+                    return ApplyCapturedCandidate(candidate, EventsTokenClass.CapturedPartyVerified, generation);
+                }
+                EventsLog($"Captured token REJECTED: none of the {candidates.Count} candidate(s) carry an accepted events party (November events cert or the freshly minted reference) -- wrong relying parties, other games' tokens or another account.");
+                SetEventsCaptureStatus("Captured token REJECTED - no candidate is an events-party token. Play Solitaire during the capture window and retry.");
+                return null;
+            }
 
-                    // PRIMARY: the same Microsoft-session exchange the auto worker uses (see its
-                    // comment for why the relying party matters).
-                    try
-                    {
-                        MicrosoftOAuthResponse? savedOAuth = File.Exists(AuthFilePath) ? readSession() : null;
-                        if (savedOAuth != null && savedOAuth.Validate() && !string.IsNullOrEmpty(savedOAuth.RefreshToken))
-                        {
-                            var fresh = await oauth.AuthenticateSilently(savedOAuth.RefreshToken!);
-                            if (!IsCurrentAuthGeneration(generation))
-                                return;
-                            writeSession(fresh);
-                            if (string.IsNullOrWhiteSpace(fresh.AccessToken))
-                                throw new InvalidOperationException("Microsoft returned no access token.");
-                            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-                            var grant = await XAU.Services.EventTokenExchange.ExchangeAsync(http, fresh.AccessToken, HomeViewModel.XUIDOnly);
-                            if (!IsCurrentAuthGeneration(generation))
-                                return;
-                            lock (_authStateLock)
-                            {
-                                if (TryApplyCapturedEventsToken(grant.AuthorizationHeader, ref AchievementsViewModel.EventsToken,
-                                        ref _eventsTokenObtainedAt, DateTime.UtcNow))
-                                {
-                                    _eventsUserHash = XUIDOnly;
-                                    _eventsGrantExpiresAt = grant.ExpiresAt.UtcDateTime;
-                                    PersistEventsToken();
-                                    EventsLog($"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt:HH:mm:ss}).");
-                                }
-                            }
-                            return;
-                        }
-                        EventsLog("No saved Microsoft session; falling back to the capture flow.");
-                    }
-                    catch (Exception ex)
-                    {
-                        EventsLog($"Events exchange failed ({ex.GetType().Name}: {ex.Message}); falling back to the capture flow.");
-                    }
+            EventsLog("No reference events grant could be minted; the captured token cannot be party-verified and event fires stay BLOCKED for it.");
+            SetEventsCaptureStatus("Captured, but its party could not be verified - event fires BLOCKED.");
+            return ApplyCapturedCandidate(candidates[0], EventsTokenClass.CapturedGameSession, generation);
+        }
 
-                    using var capture = CancellationTokenSource.CreateLinkedTokenSource(sessionToken);
-                    capture.CancelAfter(TimeSpan.FromMinutes(2));
-                    string? captured = GrabEventsTokenFromSolitaire(capture.Token);
-                    lock (_authStateLock)
-                    {
-                        if (!IsCurrentAuthGeneration(generation))
-                            return;
-                        if (TryApplyCapturedEventsToken(captured, ref AchievementsViewModel.EventsToken,
-                                ref _eventsTokenObtainedAt, DateTime.UtcNow))
-                        {
-                            _eventsUserHash = XUIDOnly;
-                            _eventsGrantExpiresAt = DateTime.MinValue; // captured token: grant expiry unknown
-                            PersistEventsToken();
-                        }
-                    }
-                }
-                catch (OperationCanceledException)
+        private EventsTokenClass? ApplyCapturedCandidate(string candidate, EventsTokenClass appliedClass, int generation)
+        {
+            lock (_authStateLock)
+            {
+                if (!IsCurrentAuthGeneration(generation))
+                    return null;
+                if (!TryApplyCapturedEventsToken(candidate, ref AchievementsViewModel.EventsToken,
+                        ref _eventsTokenObtainedAt, DateTime.UtcNow))
+                    return null;
+                _eventsUserHash = XUIDOnly;
+                _eventsGrantExpiresAt = DateTime.MinValue; // captured token: grant expiry unknown
+                _eventsTokenClass = appliedClass;
+                PersistEventsToken();
+            }
+            return appliedClass;
+        }
+
+        /// <summary>
+        /// Mints a reference events-party grant from the saved Microsoft session for party
+        /// verification (EventTokenExchange). Returns the reference JWE, or null when no
+        /// session exists or any step failed -- never throws, so capture flows degrade to the
+        /// blocked CapturedGameSession class instead of crashing.
+        /// </summary>
+        private async Task<string?> TryMintReferenceGrantAsync()
+        {
+            try
+            {
+                MicrosoftOAuthResponse? savedOAuth = File.Exists(AuthFilePath) ? readSession() : null;
+                if (savedOAuth == null || !savedOAuth.Validate() || string.IsNullOrEmpty(savedOAuth.RefreshToken))
                 {
-                    // Clear Auth Cache or logout invalidated this capture.
+                    EventsLog("No saved Microsoft session; cannot mint a reference events-party grant for verification.");
+                    return null;
                 }
-                catch (Exception ex)
-                {
-                    EventsLog($"Manual capture failed: {ex.GetType().Name}");
-                }
-                finally
-                {
-                    if (entered)
-                        _etwGate.Release();
-                    ManualScanRunning = false;
-                }
-            });
+                EnsureOAuthInitialized();
+                var fresh = await oauth.AuthenticateSilently(savedOAuth.RefreshToken!);
+                if (string.IsNullOrWhiteSpace(fresh.AccessToken))
+                    return null;
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                var grant = await XAU.Services.EventTokenExchange.ExchangeAsync(http, fresh.AccessToken, XUIDOnly);
+                return XAU.Services.CapturedTokenPartyValidator.ExtractJwe(grant.AuthorizationHeader);
+            }
+            catch (Exception ex)
+            {
+                EventsLog($"Reference events grant mint failed ({ex.GetType().Name}: {ex.Message}); captured tokens cannot be party-verified.");
+                return null;
+            }
+        }
+
+        // Single-flight for the Settings acquisition buttons. Backed by a volatile field: the
+        // check+set happens on the UI thread (button clicks) and the clear in the Task's finally.
+        private volatile bool _tokenAcquisitionRunning;
+        public bool TokenAcquisitionRunning => _tokenAcquisitionRunning;
+
+        /// <summary>
+        /// Clears the currently held events token. Both Settings acquisition buttons call this
+        /// before they run: while an acquisition is in flight there is no way to tell which
+        /// token the status line describes, and a failed acquisition must never leave the old
+        /// token looking like the result of the button that was just pressed.
+        /// </summary>
+        private void ClearHeldEventsToken(string reason)
+        {
+            lock (_authStateLock)
+            {
+                AchievementsViewModel.EventsToken = null;
+                _eventsTokenObtainedAt = DateTime.MinValue;
+                _eventsGrantExpiresAt = DateTime.MinValue;
+                _eventsUserHash = null;
+                _eventsTokenClass = EventsTokenClass.None;
+                PersistEventsToken();
+            }
+            EventsLog(reason);
+        }
+
+        /// <summary>
+        /// The Settings "Refresh Event Token" button (the default path): mints an events-party
+        /// grant from the saved Microsoft session. Fully automated -- no game needs to run,
+        /// nothing to grab by hand. Returns (success, user-facing message).
+        /// </summary>
+        public async Task<(bool Success, string Message)> AcquireEventsTokenRecommendedAsync()
+        {
+            if (!IsTokenAcquisitionAvailable(IsLoggedIn, XUIDOnly, _tokenAcquisitionRunning))
+                return (false, TokenAcquisitionRunning
+                    ? "A token acquisition is already running."
+                    : "Log in on the Home page first -- the exchange needs the signed-in account.");
+            _tokenAcquisitionRunning = true;
+            try
+            {
+                ClearHeldEventsToken("Refresh Event Token clicked: clearing the held token first so the status line only ever describes the fresh acquisition.");
+                int generation = Volatile.Read(ref _authGeneration);
+                bool exchanged = await TryExchangeEventsTokenFromMicrosoftAsync(generation);
+                if (!exchanged)
+                    return (false, "No saved Microsoft session -- log in on the Home page first.");
+                var expires = EventsTokenExpiresAtUtc;
+                return (true, expires.HasValue
+                    ? $"Events token minted from the Microsoft session (expires {expires.Value.ToLocalTime():g})."
+                    : "Events token minted from the Microsoft session.");
+            }
+            catch (Exception ex)
+            {
+                EventsLog($"Recommended events exchange failed: {ex.GetType().Name}: {ex.Message}");
+                return (false, $"Events exchange failed: {ex.Message}");
+            }
+            finally
+            {
+                _tokenAcquisitionRunning = false;
+            }
+        }
+
+        /// <summary>
+        /// The Settings "Get Solitaire Token (fallback)" button: automates the existing
+        /// capture flow end to end (take the shared ETW gate -> launch Solitaire if needed -> capture
+        /// its telemetry burst -> extract), then applies the captured token ONLY after party
+        /// verification against a freshly minted reference events-party grant (the 1d9de75
+        /// fix). Verified captures are tagged CapturedPartyVerified and credit; when no
+        /// reference can be minted the capture is applied as CapturedGameSession, which stays
+        /// blocked from event fires. Requires admin (ETW) and the user to play during the
+        /// capture window. Returns (success, user-facing message).
+        /// </summary>
+        public async Task<(bool Success, string Message)> AcquireEventsTokenLegacyCaptureAsync()
+        {
+            if (!IsTokenAcquisitionAvailable(IsLoggedIn, XUIDOnly, _tokenAcquisitionRunning))
+                return (false, TokenAcquisitionRunning
+                    ? "A token acquisition is already running."
+                    : "Log in on the Home page first -- the capture needs the signed-in account.");
+            _tokenAcquisitionRunning = true;
+            bool enteredGate = false;
+            try
+            {
+                ClearHeldEventsToken("Get Solitaire Token clicked: clearing the held token first so the status line only ever describes the fresh capture.");
+                SetEventsCaptureStatus("Preparing token capture...");
+                if (!await _etwGate.WaitAsync(TimeSpan.FromSeconds(10), _eventsCaptureCts.Token))
+                    return (false, "The token capture is busy (auto-grab or manual refresh running); retry in a moment.");
+                enteredGate = true;
+
+                int generation = Volatile.Read(ref _authGeneration);
+                using var capture = CancellationTokenSource.CreateLinkedTokenSource(_eventsCaptureCts.Token);
+                capture.CancelAfter(TimeSpan.FromMinutes(2));
+                List<string> captured = GrabEventsTokenFromSolitaire(capture.Token);
+                if (captured.Count == 0)
+                    return (false, "No token captured. Solitaire must run and you must play during the capture window (ETW needs admin); retry.");
+
+                EventsTokenClass? applied = await TryApplyValidatedCapturedEventsTokenAsync(captured, generation);
+                if (applied == EventsTokenClass.CapturedPartyVerified)
+                    return (true, "Solitaire token captured and party-verified against a freshly minted events-party reference -- this class credits.");
+                if (applied == EventsTokenClass.CapturedGameSession)
+                    return (true,
+                        "Solitaire token captured, but no reference grant could be minted so its party could not be verified. " +
+                        "Xbox will likely silently drop this class -- use the recommended button while signed in.");
+                return (false,
+                    "The captured token was rejected: it is not an events-party token (wrong relying party, another game's or account's token). " +
+                    "Play a game during the capture window and retry.");
+            }
+            catch (OperationCanceledException)
+            {
+                return (false, "Token capture cancelled.");
+            }
+            catch (Exception ex)
+            {
+                EventsLog($"Legacy capture failed: {ex.GetType().Name}: {ex.Message}");
+                return (false, $"Legacy capture failed: {ex.Message}");
+            }
+            finally
+            {
+                if (enteredGate)
+                    _etwGate.Release();
+                _tokenAcquisitionRunning = false;
+            }
         }
 
         /// <summary>
@@ -1488,12 +1622,16 @@ namespace XAU.ViewModels.Pages
         public static DateTime EventsTokenObtainedAtUtc => _eventsTokenObtainedAt;
 
         /// <summary>
-        /// The UTC time the current events token is expected to expire.
+        /// The UTC time the current events token is expected to expire. A minted grant carries
+        /// its own short NotAfter (the Gaming Services cache exchange and the Microsoft-session
+        /// exchange both), so when one is known it wins; otherwise the 23h age rule applies.
         /// </summary>
         public static DateTime? EventsTokenExpiresAtUtc =>
-            _eventsTokenObtainedAt == DateTime.MinValue
-                ? null
-                : _eventsTokenObtainedAt + EventsTokenMaxAge;
+            _eventsGrantExpiresAt != DateTime.MinValue
+                ? _eventsGrantExpiresAt
+                : _eventsTokenObtainedAt == DateTime.MinValue
+                    ? null
+                    : _eventsTokenObtainedAt + EventsTokenMaxAge;
         #endregion
 
         #region OAuthLogin
@@ -1818,6 +1956,7 @@ namespace XAU.ViewModels.Pages
             Watermarks.Clear();
             AchievementsViewModel.EventsToken = null;
             _eventsTokenObtainedAt = DateTime.MinValue;
+            _eventsTokenClass = EventsTokenClass.None;
             _eventsUserHash = null;
             XauthWorker_ProgressChanged(null, null);
         }
@@ -2178,6 +2317,11 @@ namespace XAU.ViewModels.Pages
             Settings.EventsUserHash = settings.EventsUserHash;
             _eventsUserHash = settings.EventsUserHash;
 
+            // Restore the token class alongside the token: a persisted captured-class token must
+            // stay blocked after a restart. Legacy files without the field classify as Unknown.
+            _eventsTokenClass = Enum.TryParse<EventsTokenClass>(settings.EventsTokenClass, out var restoredClass)
+                ? restoredClass : EventsTokenClass.Unknown;
+
             // Restore cached events token if it's still fresh
             if (!string.IsNullOrEmpty(settings.CachedEventsToken) && settings.EventsTokenObtainedAt.HasValue)
             {
@@ -2186,7 +2330,7 @@ namespace XAU.ViewModels.Pages
                 {
                     AchievementsViewModel.EventsToken = NormalizeEventsToken(settings.CachedEventsToken!);
                     _eventsTokenObtainedAt = settings.EventsTokenObtainedAt.Value;
-                    EventsLog($"Restored cached events token (age: {age.TotalHours:F1}h)");
+                    EventsLog($"Restored cached events token (age: {age.TotalHours:F1}h, class: {_eventsTokenClass})");
                 }
                 else
                 {

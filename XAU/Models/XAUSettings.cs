@@ -17,4 +17,7 @@ public class XAUSettings
     public string? CachedEventsToken { get; set; }
     public DateTime? EventsTokenObtainedAt { get; set; }
     public string? EventsUserHash { get; set; }
+    // Where the cached events token came from: None, CapturedGameSession, OAuthSession, Unknown.
+    // CapturedGameSession tokens are blocked from event-based fires (accepted by Xbox, never credited).
+    public string? EventsTokenClass { get; set; }
 }
