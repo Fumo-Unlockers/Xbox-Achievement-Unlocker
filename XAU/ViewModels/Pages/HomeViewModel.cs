@@ -1269,7 +1269,10 @@ namespace XAU.ViewModels.Pages
                 EtwTokenCapture.CleanupFiles();
                 if (!string.IsNullOrWhiteSpace(captured))
                 {
-                    SetEventsCaptureStatus("Events token captured!");
+                    // Not "captured" yet: a raw candidate only becomes a token after the
+                    // caller's party verification. The old text fired before verification and
+                    // made a rejected capture look like a success that was then cleared.
+                    SetEventsCaptureStatus("Candidate found - verifying it is an events-party token...");
                     return captured;
                 }
 
@@ -1283,7 +1286,7 @@ namespace XAU.ViewModels.Pages
                     captured = EtwTokenCapture.Capture(20);
                     if (!string.IsNullOrWhiteSpace(captured))
                     {
-                        SetEventsCaptureStatus("Events token captured!");
+                        SetEventsCaptureStatus("Candidate found - verifying it is an events-party token...");
                         return captured;
                     }
                     SetEventsCaptureStatus($"Attempt {attempt} found nothing.");
@@ -1391,15 +1394,18 @@ namespace XAU.ViewModels.Pages
                 if (!XAU.Services.CapturedTokenPartyValidator.CandidateMatchesReference(
                         XAU.Services.CapturedTokenPartyValidator.ExtractJwe(captured), referenceJwe))
                 {
-                    EventsLog("Captured token REJECTED: its JWE party does not match a freshly minted events-party reference (wrong relying party, another game's token or another account).");
+                    EventsLog("Captured token REJECTED: its JWE party is not an accepted events party (November events cert or the freshly minted reference) -- wrong relying party, another game's token or another account.");
+                    SetEventsCaptureStatus("Captured token REJECTED - not an events-party token. Play Solitaire during the capture window and retry.");
                     return null;
                 }
                 appliedClass = EventsTokenClass.CapturedPartyVerified;
-                EventsLog("Captured token party-verified against a freshly minted events-party reference.");
+                EventsLog("Captured token party-verified (November events cert or fresh reference match).");
+                SetEventsCaptureStatus("Events token captured and party-verified - event fires allowed.");
             }
             else
             {
                 EventsLog("No reference events grant could be minted; the captured token cannot be party-verified and event fires stay BLOCKED for it.");
+                SetEventsCaptureStatus("Captured, but its party could not be verified - event fires BLOCKED.");
             }
 
             lock (_authStateLock)

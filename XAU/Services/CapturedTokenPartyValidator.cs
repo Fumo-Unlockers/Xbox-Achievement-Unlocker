@@ -8,11 +8,15 @@ namespace XAU.Services
     /// the ETW grab picks a score-ranked candidate and can win any XBL3.0 string near
     /// OneCollector traffic -- the Xbox app's XAUTH, other games' title tokens, marketplace
     /// tokens, even other accounts' tickets. The November build worked because the old x5t
-    /// filter guaranteed the events relying party. This restores that guarantee without a
-    /// hardcoded thumbprint: the caller mints a reference events-party grant with
-    /// EventTokenExchange and the candidate must match its JWE header (x5t plus the raw first
-    /// segment bytes), so certificate rotation stays safe. Mismatch -> reject the candidate;
-    /// no reference mintable -> the capture stays in the blocked CapturedGameSession class.
+    /// filter guaranteed the events relying party.
+    /// A captured candidate is accepted when it matches EITHER party:
+    /// - the freshly minted OAuth reference grant (EventTokenExchange), or
+    /// - the events-RP certificate the November-era capture filter validated
+    ///   (IsEventsRpToken, EventsRpX5t "9wLGzMJDNz"); game-issued tickets and
+    ///   OAuth-exchange grants are minted by different services, so their JWE
+    ///   headers legitimately carry different certs for the same destination.
+    /// Mismatch against both -> reject the candidate; no reference mintable ->
+    /// the capture stays in the blocked CapturedGameSession class.
     /// </summary>
     internal static class CapturedTokenPartyValidator
     {
@@ -61,15 +65,31 @@ namespace XAU.Services
         }
 
         /// <summary>
-        /// True when the candidate's JWE header matches the reference events-party grant:
-        /// same x5t (case-insensitive; base64url is case-sensitive in principle but the
-        /// thumbprint comparison is deliberately tolerant) and identical first-segment bytes.
+        /// x5t prefix of the events.xboxlive.com certificate the November-era capture filter
+        /// validated (git 1d9de75~1, EventsRpX5t). Game-issued tickets carry this cert; the
+        /// OAuth-exchange reference grant carries a different cert for the same destination,
+        /// so an accepted candidate matches one of the two.
+        /// </summary>
+        internal const string NovemberEventsRpX5tPrefix = "9wLGzMJDNz";
+
+        /// <summary>
+        /// True when the candidate's JWE header matches the reference events-party grant
+        /// (same x5t and identical first-segment bytes) OR carries the November-validated
+        /// events-RP certificate (x5t prefix match, same check IsEventsRpToken performed).
         /// </summary>
         internal static bool CandidateMatchesReference(string? candidateJwe, string? referenceJwe)
         {
             var candidate = ParseJwe(candidateJwe);
+            if (candidate == null)
+                return false;
+
+            // The November filter's check, verbatim semantics: the decoded JWE header must
+            // contain the events-RP thumbprint prefix.
+            if (candidate.Value.X5t.StartsWith(NovemberEventsRpX5tPrefix, StringComparison.OrdinalIgnoreCase))
+                return true;
+
             var reference = ParseJwe(referenceJwe);
-            if (candidate == null || reference == null)
+            if (reference == null)
                 return false;
             return string.Equals(candidate.Value.X5t, reference.Value.X5t, StringComparison.OrdinalIgnoreCase)
                 && candidate.Value.FirstSegment.SequenceEqual(reference.Value.FirstSegment);
