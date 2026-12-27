@@ -1367,10 +1367,12 @@ namespace XAU.ViewModels.Pages
                         ref _eventsTokenObtainedAt, DateTime.UtcNow))
                 {
                     _eventsUserHash = XUIDOnly;
-                    _eventsGrantExpiresAt = grant.ExpiresAt.UtcDateTime;
+                    _eventsGrantExpiresAt = grant.ExpiresAt?.UtcDateTime ?? DateTime.MinValue;
                     _eventsTokenClass = EventsTokenClass.OAuthSession;
                     PersistEventsToken();
-                    EventsLog($"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt.ToLocalTime():HH:mm:ss}).");
+                    EventsLog(grant.ExpiresAt.HasValue
+                        ? $"Events token exchanged from the Microsoft session (expires {grant.ExpiresAt.Value.ToLocalTime():HH:mm:ss})."
+                        : "Events token exchanged from the Microsoft session (the ticket carried no expiry; the 23-hour age rule applies).");
                 }
             }
             return true;
