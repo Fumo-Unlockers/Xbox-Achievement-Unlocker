@@ -385,7 +385,7 @@
                             Grid.Column="1"
                             TextWrapping="WrapWithOverflow"
                             Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
-                            Text="Legacy: captures Solitaire's token (the game launches and you play during the capture window). The capture is party-verified against a freshly minted events token; unverified captures are accepted by Xbox but often silently dropped. The recommended button needs no game." />
+                            Text="Fallback: captures Solitaire's token. The game launches and you must actually play -- flip cards during the capture window or there is no token to grab (the capture is party-verified; anything that is not an events-party token is rejected). The Refresh button above needs no game." />
                     </Grid>
                 </ui:Anchor>
                 <ui:Anchor
