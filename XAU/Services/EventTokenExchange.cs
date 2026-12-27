@@ -18,7 +18,7 @@ namespace XAU.Services
         private const string IdentityParty = "http://xboxlive.com";
         private const string EventsParty = "http://events.xboxlive.com";
 
-        internal sealed record Grant(string AuthorizationHeader, DateTimeOffset ExpiresAt);
+        internal sealed record Grant(string AuthorizationHeader, DateTimeOffset? ExpiresAt);
 
         /// <param name="accessToken">The Microsoft sign-in access token (the OAuth response's AccessToken).</param>
         /// <param name="expectedXuid">The signed-in account; every identity claim is checked against it.</param>
@@ -131,9 +131,15 @@ namespace XAU.Services
             string eventXid = Text(eventClaim, "xid");
             if (Text(eventClaim, "uhs") != userHash || (eventXid.Length > 0 && eventXid != expectedXuid))
                 throw new InvalidOperationException("Events ticket identity does not match the signed-in account.");
-            if (!DateTimeOffset.TryParse(Text(events, "NotAfter"), out var expiry) ||
-                expiry <= DateTimeOffset.UtcNow.AddMinutes(1))
-                throw new InvalidOperationException("Events ticket carries no usable expiry.");
+            // NotAfter sits at the top level of the XSTS response, but shapes vary and some
+            // locales break a culture-sensitive TryParse. A missing expiry is not fatal: the
+            // caller falls back to its own age rule, so parse tolerantly and hand back null.
+            string notAfter = Text(events, "NotAfter");
+            DateTimeOffset? expiry = null;
+            if (DateTimeOffset.TryParse(notAfter, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind, out var parsed) &&
+                parsed > DateTimeOffset.UtcNow.AddMinutes(1))
+                expiry = parsed;
 
             return new Grant($"x:XBL3.0 x={userHash};{Token(events)}", expiry);
         }

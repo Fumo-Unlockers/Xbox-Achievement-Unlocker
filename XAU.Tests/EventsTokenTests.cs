@@ -48,6 +48,47 @@ public class EventsTokenTests : IDisposable
     }
 
     [Fact]
+    public void NormalizeEventsToken_SanitizesWellFormedTokensWithoutChange()
+    {
+        // 5 base64url segments separated by dots, the real token shape: sanitization must
+        // be a no-op (mints and party-verified captures pass through here).
+        string jwe = string.Join('.', new[] { "eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhDQkMtSFMyNTYiLCJ4NXQiOiJUajBH", "abc", "def", "ghi", "0pDr1gBq0F-w" });
+        string token = "x:XBL3.0 x=1234567890;" + jwe;
+        Assert.Equal(token, HomeViewModel.NormalizeEventsToken(token));
+    }
+
+    [Fact]
+    public void NormalizeEventsToken_StripsTrailingHeaderTextMergedIntoTheTag()
+    {
+        // Field report: "Content_Type" appended after the JWE. Every character of it is a
+        // legal base64url character, so it merges into segment 5; the header-name marker cut
+        // is what removes it.
+        string token = "x:XBL3.0 x=1234567890;eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhDQkMtSFMyNTYiLCJ4NXQiOiJUajBH.abc.def.ghi.0pDr1gBq0F-wContent-Type";
+        Assert.Equal(
+            "x:XBL3.0 x=1234567890;eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhDQkMtSFMyNTYiLCJ4NXQiOiJUajBH.abc.def.ghi.0pDr1gBq0F-w",
+            HomeViewModel.NormalizeEventsToken(token));
+    }
+
+    [Fact]
+    public void NormalizeEventsToken_DropsSegmentsBeyondTheFifth()
+    {
+        string token = "x:XBL3.0 x=1234567890;eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhDQkMtSFMyNTYiLCJ4NXQiOiJUajBH.abc.def.ghi.0pDr1gBq0F-w.junkseg";
+        Assert.Equal(
+            "x:XBL3.0 x=1234567890;eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhDQkMtSFMyNTYiLCJ4NXQiOiJUajBH.abc.def.ghi.0pDr1gBq0F-w",
+            HomeViewModel.NormalizeEventsToken(token));
+    }
+
+    [Fact]
+    public void NormalizeEventsToken_RemovesCommasFromTheUserHashSlot()
+    {
+        // Field report: a stray comma after "x:XBL3.0 x=" from JSON capture context.
+        string token = "x:XBL3.0 x=,1234567890;eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhDQkMtSFMyNTYiLCJ4NXQiOiJUajBH.abc.def.ghi.0pDr1gBq0F-w";
+        Assert.Equal(
+            "x:XBL3.0 x=1234567890;eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkExMjhDQkMtSFMyNTYiLCJ4NXQiOiJUajBH.abc.def.ghi.0pDr1gBq0F-w",
+            HomeViewModel.NormalizeEventsToken(token));
+    }
+
+    [Fact]
     public void TryApplyCapturedEventsToken_NormalizesCapturedTicket()
     {
         string? current = null;

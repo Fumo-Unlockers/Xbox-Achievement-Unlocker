@@ -33,7 +33,7 @@ There are numerous paid services offering tools or services to unlock a full gam
 
 ## How It Works
 
-Xbox Achievement Unlocker uses code from memory.dll to extract the user's XAuth token from one of the Xbox app processes. This token is then used to make web requests to Xbox servers, pulling information on achievements and informing the server which of these achievements have been unlocked.
+You sign in with your Microsoft account and the tool exchanges that session for the tokens it needs: a session token for the achievements API and an events token for event-based achievements. It then pulls your games and achievements from Xbox and sends the unlock requests server-side. For event-based games it sends the same telemetry events the game itself sends, with values shaped to each achievement's criteria.
 
 ## Requirements
 
@@ -42,25 +42,26 @@ Xbox Achievement Unlocker uses code from memory.dll to extract the user's XAuth 
 
 ## Features
 
-- Extract XAuth from Xbox app or use OAuth to login
+- Sign in with your Microsoft account
 - Obtain a list of games from the user or any selected XUID
-- Unlock Achievements for any Title Managed game
+- Unlock achievements for any Title Managed game
+- Event-based achievement unlocking with an automatic events token (verified captures as fallback)
 - Spoof time in any game
-- Automatic updates
 - Automatically spoof time in the currently viewed game
+- Automatic updates
 - Search TA and use the Xbox API to get the titleID for any game with a store page
 
 ## Screenshots
 
-Coming soon.
+| Home | Events settings | Achievements |
+| --- | --- | --- |
+| ![Home](Doc/screenshots/home.png) | ![Events settings](Doc/screenshots/events-settings.png) | ![Achievements](Doc/screenshots/achievements.png) |
+
+*Captured with Privacy Mode enabled.*
 
 ## Events Guide
 
-See [Events](./Doc/Events.md) for details.
-
-## Usage Guide
-
-See [Discord](https://discord.com/channels/1013602813093359657/1233193528553640017) for comprehensive guides by Xolara.
+Event-based achievements work out of the box: sign in, press **Refresh Event Token** on the Settings page, and unlock from the Achievements page. See [Events](./Doc/Events.md) for the full guide, the token classes, and troubleshooting.
 
 ## Future Improvements
 
