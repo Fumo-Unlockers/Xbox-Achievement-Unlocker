@@ -1583,16 +1583,72 @@ namespace XAU.ViewModels.Pages
         }
 
         /// <summary>
-        /// Returns the token in the full ticket form ("x:XBL3.0 x=<uhs>;...") that IsEventsTokenValid
-        /// and the telemetry tickets header expect. Idempotent: already-prefixed tokens pass through.
+        /// Returns the token in the full ticket form ("x:XBL3.0 x=&lt;uhs&gt;;...") that IsEventsTokenValid
+        /// and the telemetry tickets header expect. Idempotent for well-formed tokens.
         /// EtwTokenCapture.CleanToken strips the leading "x:" from captured tickets, and manually
         /// pasted tokens often arrive without it, so both entry points normalize here.
+        /// The sanitizer also repairs capture artifacts field reports confirmed: trailing HTTP
+        /// header text merged into the JWE (e.g. "Content-Type" -- every character of it is a
+        /// legal base64url character, so CleanToken cannot stop there), stray commas from JSON
+        /// context, and anything past the JWE's fifth segment.
         /// </summary>
         public static string NormalizeEventsToken(string token)
         {
             if (string.IsNullOrWhiteSpace(token))
                 return token;
-            return token.StartsWith("XBL3.0 x=", StringComparison.Ordinal) ? "x:" + token : token;
+            string work = token.StartsWith("XBL3.0 x=", StringComparison.Ordinal) ? "x:" + token : token;
+
+            int semi = work.IndexOf(';');
+            if (semi < 0)
+                return work;
+            string prefix = work[..(semi + 1)];
+            string jwe = work[(semi + 1)..];
+
+            // The uhs slot is numeric; anything else there (a leading comma, JSON fragments)
+            // is capture junk.
+            string uhs = new string(prefix.SkipWhile(c => c != '=').Skip(1).Where(char.IsDigit).ToArray());
+            string rebuiltPrefix = work[..(prefix.LastIndexOf("x=", StringComparison.Ordinal) + 2)] + uhs + ";";
+            if (uhs.Length == 0)
+                return work; // no digits in the uhs slot: not a shape we can repair safely
+
+            string[] segments = jwe.Split('.');
+            if (segments.Length < 5)
+                return rebuiltPrefix + SanitizeJweSegment(jwe);
+            for (int i = 0; i < 5; i++)
+                segments[i] = SanitizeJweSegment(segments[i]);
+
+            // Segment 5 carries the authentication tag: 43 base64url characters with the
+            // A128CBC+HS256 enc every observed token uses (22 for GCM). A clean tag has
+            // exactly that length; header text merged after the JWE makes it longer, so
+            // anything else gets cut at the first recognizable header-name start.
+            if (segments[4].Length != 43 && segments[4].Length != 22)
+                segments[4] = CutAtHeaderName(segments[4]);
+
+            return rebuiltPrefix + string.Join('.', segments[..5]);
+        }
+
+        private static string SanitizeJweSegment(string segment)
+        {
+            var sb = new StringBuilder(segment.Length);
+            foreach (char c in segment)
+            {
+                if (char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_')
+                    sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        private static string CutAtHeaderName(string segment)
+        {
+            string[] markers = { "Content", "Accept", "User", "Host", "X-", "Authorization", "Auth" };
+            int cut = segment.Length;
+            foreach (string marker in markers)
+            {
+                int at = segment.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+                if (at > 0 && at < cut)
+                    cut = at;
+            }
+            return segment[..cut];
         }
 
         /// <summary>
