@@ -37,19 +37,20 @@ namespace XAU.ViewModels.Pages
         }
 
         /// <summary>
-        /// GitHub issue URLs cannot carry file attachments, so when the
-        /// diagnostics log is enabled we ask, then open Explorer with the log
-        /// selected for a drag-and-drop attach. The log is never attached
-        /// automatically: it can hold account-specific lines, and the user
-        /// reviews it before it leaves the machine.
+        /// GitHub issue URLs cannot carry file attachments, so when a
+        /// diagnostics log exists we ask, then open Explorer with the log
+        /// selected for a drag-and-drop attach. Every line is timestamped,
+        /// so the reader can tell fresh content from a stale session. The
+        /// log is never attached automatically: it can hold account-specific
+        /// lines, and the user reviews it before it leaves the machine.
         /// </summary>
         private void OfferDiagnosticsLog()
         {
-            if (!DiagLog.Enabled || !System.IO.File.Exists(DiagLog.LogPath))
+            if (!System.IO.File.Exists(DiagLog.LogPath))
                 return;
             var result = System.Windows.MessageBox.Show(
-                "The diagnostics log is enabled. Attach it to the issue? " +
-                "A file window will open with the log selected - review it for tokens or gamertags before dragging it into the issue.",
+                "A diagnostics log exists on this machine. Attach it to the issue? " +
+                "A file window will open with the log selected. Review it for tokens or gamertags before dragging it into the issue.",
                 "Diagnostics Log",
                 System.Windows.MessageBoxButton.YesNo,
                 System.Windows.MessageBoxImage.Question);
