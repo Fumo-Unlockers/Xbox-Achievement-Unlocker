@@ -6,6 +6,7 @@ XAU unlocks event-based achievements in two steps: it mints an events token from
 
 - [Quick start](#quick-start)
 - [FAQ](#faq)
+- [Reporting a broken event set](#reporting-a-broken-event-set)
 - [Token reference](#token-reference)
 - [Viewing events (advanced)](#viewing-events-advanced)
 - [Sending events (advanced)](#sending-events-advanced)
@@ -66,6 +67,26 @@ Clear the token and refresh it: empty the Events Token box in Settings (this cle
 
 **Why does the unlock say "sent" instead of "unlocked"?**
 The events endpoint accepts an event and then processes it asynchronously. A 200 response does not prove the achievement credited, so the app polls the achievements API before reporting success.
+
+## Reporting a broken event set
+
+The Events dataset is community-maintained, and some entries are imperfect. An achievement may fire but never credit, credit out of order, or credit before you earn it fairly. If you hit one of these, open an issue on the [XAU-Events repository](https://github.com/Fumo-Unlockers/XAU-Events/issues) so the entry gets fixed for everyone.
+
+Before you file, verify the problem on a throwaway account if you can. A clean account removes the two most common false leads: a stale token, and unlock history from earlier attempts.
+
+1. Create or pick an Xbox account that owns the game and has no achievements in it.
+2. Sign in with that account on the Home page and press **Refresh Event Token**.
+3. Open the game on the Achievements page and fire the achievement that misbehaves.
+4. Wait for the status line to finish, then check the achievement on the account from another device or the Xbox app. A "sent but not credited" result after several minutes is a real data problem, not a slow server.
+
+Include this in the issue:
+
+- The game name and its title ID (the Achievements page shows it).
+- The achievement name and the number the tool unlocked for it.
+- What happened: never credited, credited out of order, or credited without the required progress.
+- Say if you reproduced it on a fresh account, and if not, why you could not.
+
+Do not paste tokens, XUIDs, or gamertags into the issue. The title ID, the achievement ID, and the description of the behavior are enough.
 
 ## Token reference
 
