@@ -23,10 +23,13 @@ body:
         - Home
         - Games
         - Achievements
-        - Misc- Spoofer
-        - Misc- Search
+        - Events
+        - Auto Unlocker
+        - Misc - Spoofer
+        - Misc - Title Search
+        - Misc - Other
         - Settings
-        - Other- Please put more information in the box below
+        - Other - Please put more information in the box below
     validations:
       required: true
   - type: textarea
