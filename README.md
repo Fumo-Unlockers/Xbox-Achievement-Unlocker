@@ -20,6 +20,7 @@ Unlock achievements on Microsoft/Xbox games with ease. This tool is inspired by 
   - [Features](#features)
   - [Screenshots](#screenshots)
   - [Events Guide](#events-guide)
+  - [Responsible Use](#responsible-use)
   - [Join Our Discord Server](#join-our-discord-server)
   - [License](#license)
   - [Sponsors](#sponsors)
@@ -60,6 +61,18 @@ You sign in with your Microsoft account and the tool exchanges that session for 
 ## Events Guide
 
 Event-based achievements work out of the box: sign in, press **Refresh Event Token** on the Settings page, and unlock from the Achievements page. See [Events](./Doc/Events.md) for the full guide, the token classes, and troubleshooting.
+
+## Responsible Use
+
+This tool exists for inspection and education. It shows how Xbox achievements and game telemetry work, and it unlocks achievements on accounts you own.
+
+Use it the way you would use the game:
+
+- Mimic real usage. Unlock achievements in an order and pace that playing the game could produce. Unlock a story achievement before its prerequisites, not after.
+- Do not unlock millions of achievements at once. Bulk unlocks across hundreds of titles in one session are the behavior most likely to get attention.
+- Do not use the tool on accounts you do not own, and do not sell unlocks.
+
+Microsoft can change its policy or its enforcement at any time. We cannot predict that, and we do not control it. If you use the tool carelessly, your account may face Xbox enforcement actions, and we are not responsible for the outcome. Out-of-order unlocks, timestamps that do not line up, and unlocks that no longer make sense next to your play history are on you. Check what you are about to send before you send it.
 
 ## Join Our Discord Server
 
