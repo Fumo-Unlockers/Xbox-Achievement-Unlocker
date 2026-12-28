@@ -262,8 +262,10 @@ namespace XAU.Util.Etw
                                 int start = Math.Max(0, idxD - 30);
                                 int len = Math.Min(150, enc.Length - start);
                                 string ctx = enc.Substring(start, len);
-                                // mask the middle: keep first 25 and last 8 chars
-                                string masked = ctx.Length > 33 ? ctx[..25] + "..." + ctx[^8..] : ctx;
+                                // Keep only the pre-token context; the capture
+                                // window can land inside the token body, so
+                                // every char after the marker is masked.
+                                string masked = ctx[..25] + "...[token masked]";
                                 DiagLog.Write($"[SPOOF] XBL3.0 hit context: {masked.Replace("\r", " ").Replace("\n", " ")}");
                                 dumped++;
                                 idxD += 6;
