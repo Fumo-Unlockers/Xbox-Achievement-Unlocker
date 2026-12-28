@@ -23,8 +23,11 @@ body:
         - Home
         - Games
         - Achievements
+        - Events
+        - Auto Unlocker
         - Misc- Spoofer
-        - Misc- Search
+        - Misc- Title Search
+        - Misc- Other
         - Settings
         - Other- Please put more information in the box below
     validations:
