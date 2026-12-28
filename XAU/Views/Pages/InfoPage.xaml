@@ -32,14 +32,18 @@
         </TextBlock>
         <TextBlock
             FontSize="16">
-            <Hyperlink  Command="{Binding ViewModel.OpenGithubUserUrlCommand}"> Github </Hyperlink>
+            <Hyperlink Command="{Binding ViewModel.OpenGithubUserUrlCommand}"> Github </Hyperlink>
+        </TextBlock>
+        <TextBlock
+            FontSize="16">
+            <Hyperlink Command="{Binding ViewModel.OpenBugReportCommand}"> File a bug report </Hyperlink>
         </TextBlock>
         <TextBlock
             FontSize="20"
             FontWeight="Medium"
             Margin="0,20,0,0"
             Text="About" />
-        <TextBlock 
+        <TextBlock
             FontSize="16"
             TextWrapping="Wrap"
             Text="This tool is free and open source. If you paid money you were scammed."/>
