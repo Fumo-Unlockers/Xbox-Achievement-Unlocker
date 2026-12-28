@@ -62,7 +62,9 @@ namespace XAU.Util
         /// </summary>
         public static (string Windows, string XboxApp, string GamingServices) ProbeEnvironment()
         {
-            return (WindowsVersion(), GetPackageVersion("Microsoft.XboxApp"), GetPackageVersion("Microsoft.GamingServices"));
+            // The new Xbox app ships as Microsoft.GamingApp; Microsoft.XboxApp
+            // is the legacy package name still present on some machines.
+            return (WindowsVersion(), GetPackageVersion("Microsoft.GamingApp", "Microsoft.XboxApp"), GetPackageVersion("Microsoft.GamingServices"));
         }
 
         /// <summary>
@@ -95,18 +97,37 @@ namespace XAU.Util
         }
 
         /// <summary>
-        /// Version of an installed MSIX package by exact name, or "unknown"
-        /// when it cannot be read. Runs one powershell.exe per call; callers
-        /// that need two packages should batch via ProbeEnvironment.
+        /// Version of an installed MSIX package by name, or "unknown"
+        /// when none of the names resolves. Names are tried in order, so
+        /// callers can list a modern name first and a legacy fallback after.
         /// </summary>
-        public static string GetPackageVersion(string packageName)
+        public static string GetPackageVersion(params string[] packageNames)
         {
+            if (packageNames == null || packageNames.Length == 0)
+                return "unknown";
+            // Chained fallback script, in preference order:
+            // $v=(Get-AppxPackage -Name 'a').Version; if (-not $v) { $v = (Get-AppxPackage -Name 'b').Version }; $v
+            var script = new System.Text.StringBuilder("$v=");
+            for (int i = 0; i < packageNames.Length; i++)
+            {
+                if (i > 0)
+                {
+                    script.Append("if (-not $v) { $v = ");
+                    script.Append($"(Get-AppxPackage -Name '{packageNames[i]}').Version");
+                    script.Append(" } ; ");
+                }
+                else
+                {
+                    script.Append($"(Get-AppxPackage -Name '{packageNames[i]}').Version ; ");
+                }
+            }
+            script.Append("$v");
             try
             {
                 var psi = new ProcessStartInfo
                 {
                     FileName = "powershell.exe",
-                    Arguments = $"-NoProfile -NonInteractive -Command \"(Get-AppxPackage -Name '{packageName}').Version\"",
+                    Arguments = $"-NoProfile -NonInteractive -Command \"{script}\"",
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
