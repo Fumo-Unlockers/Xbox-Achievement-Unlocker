@@ -2366,6 +2366,7 @@ namespace XAU.ViewModels.Pages
             Settings.RegionOverride = settings.RegionOverride;
             Settings.UseAcrylic = settings.UseAcrylic;
             Settings.PrivacyMode = settings.PrivacyMode;
+            Settings.HideEmptyGames = settings.HideEmptyGames;
             Settings.OAuthLogin = settings.OAuthLogin;
             Settings.EnableDiagnosticsLog = settings.EnableDiagnosticsLog;
             DiagLog.Enabled = Settings.EnableDiagnosticsLog;

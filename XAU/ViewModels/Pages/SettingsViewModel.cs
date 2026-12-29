@@ -36,6 +36,7 @@ namespace XAU.ViewModels.Pages
         [ObservableProperty] private bool _regionOverride;
         [ObservableProperty] private bool _useAcrylic;
         [ObservableProperty] private bool _privacyMode;
+        [ObservableProperty] private bool _hideEmptyGames;
         [ObservableProperty] private bool _oAuthLogin;
         [ObservableProperty] private bool _autoGrabEventsToken;
         [ObservableProperty] private bool _enableDiagnosticsLog;
@@ -68,6 +69,7 @@ namespace XAU.ViewModels.Pages
                     RegionOverride = RegionOverride,
                     UseAcrylic = UseAcrylic,
                     PrivacyMode = PrivacyMode,
+                    HideEmptyGames = HideEmptyGames,
                     OAuthLogin = OAuthLogin,
                     AutoGrabEventsToken = AutoGrabEventsToken,
                     EnableDiagnosticsLog = EnableDiagnosticsLog,
@@ -208,6 +210,7 @@ namespace XAU.ViewModels.Pages
             RegionOverride = HomeViewModel.Settings.RegionOverride;
             UseAcrylic = HomeViewModel.Settings.UseAcrylic;
             PrivacyMode = HomeViewModel.Settings.PrivacyMode;
+            HideEmptyGames = HomeViewModel.Settings.HideEmptyGames;
             Xauth = HomeViewModel.XAUTH;
             OAuthLogin = HomeViewModel.Settings.OAuthLogin;
             AutoGrabEventsToken = HomeViewModel.Settings.AutoGrabEventsToken;

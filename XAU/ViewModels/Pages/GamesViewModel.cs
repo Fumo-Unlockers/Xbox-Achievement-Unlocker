@@ -49,6 +49,8 @@ namespace XAU.ViewModels.Pages
         {
             if (!IsInitialized && HomeViewModel.InitComplete)
                 await InitializeViewModel();
+            else if (IsInitialized && _hideEmptyGamesApplied != HomeViewModel.Settings.HideEmptyGames)
+                LoadGame();
         }
 
         public void OnNavigatedFrom()
@@ -113,8 +115,11 @@ namespace XAU.ViewModels.Pages
             LoadGame();
         }
 
+        private bool _hideEmptyGamesApplied;
+
         private void LoadGame()
         {
+            _hideEmptyGamesApplied = HomeViewModel.Settings.HideEmptyGames;
             if (SearchText.Length > 0)
             {
                 SearchAndFilterGames();
@@ -213,7 +218,7 @@ namespace XAU.ViewModels.Pages
             }
 
             LoadingEnd();
-            SearchLabel = $"Search {GamesResponse.Titles.Count.ToString()} Games";
+            SearchLabel = $"Search {(HomeViewModel.Settings.HideEmptyGames ? GamesResponse.Titles.Count(t => !IsEmptyTitle(t.Achievement)) : GamesResponse.Titles.Count)} Games";
             if (Games.Count() == 0)
             {
                 _snackbarService.Show("Error", $"No Games Found", ControlAppearance.Danger, new SymbolIcon(SymbolRegular.ErrorCircle24), _snackbarDuration);
@@ -309,7 +314,7 @@ namespace XAU.ViewModels.Pages
             }
 
             LoadingEnd();
-            SearchLabel = $"Search {GamesResponse.Titles.Count.ToString()} Games";
+            SearchLabel = $"Search {(HomeViewModel.Settings.HideEmptyGames ? GamesResponse.Titles.Count(t => !IsEmptyTitle(t.Achievement)) : GamesResponse.Titles.Count)} Games";
             if (Games.Count() == 0)
             {
                 _snackbarService.Show("Error", $"No Games Found", ControlAppearance.Danger, new SymbolIcon(SymbolRegular.ErrorCircle24), _snackbarDuration);
@@ -335,9 +340,17 @@ namespace XAU.ViewModels.Pages
             }
         }
 
+        // Xbox reports TotalAchievements = 0 for many titles that do have achievements, so only
+        // treat a title as empty when every counter is zero.
+        internal static bool IsEmptyTitle(BasicAchievementDetails? details) =>
+            details == null || (details.TotalGamerscore == 0 && details.TotalAchievements == 0 &&
+                                details.CurrentAchievements == 0 && details.CurrentGamerscore == 0);
+
         private void AddGame(int index)
         {
             var title = GamesResponse.Titles[index];
+            if (HomeViewModel.Settings.HideEmptyGames && IsEmptyTitle(title.Achievement))
+                return;
             var EditedImage = !string.IsNullOrEmpty(title.DisplayImage?.ToString()) ? title.DisplayImage.ToString() : "pack://application:,,,/Assets/cirno.png";
             if (EditedImage.Contains("store-images.s-microsoft.com"))
             {
