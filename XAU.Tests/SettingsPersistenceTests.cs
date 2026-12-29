@@ -49,6 +49,32 @@ public sealed class SettingsPersistenceTests : IDisposable
     }
 
     [Fact]
+    public void HideEmptyGames_DefaultsOnForOldFilesAndPersistsWhenTurnedOff()
+    {
+        Assert.True(JsonConvert.DeserializeObject<XAUSettings>("{}")!.HideEmptyGames);
+
+        Directory.CreateDirectory(_directory);
+        string path = Path.Combine(_directory, "settings.json");
+        HomeViewModel.Settings = new XAUSettings();
+        var viewModel = new SettingsViewModel(path);
+        viewModel.LoadSettings();
+        Assert.True(viewModel.HideEmptyGames);
+        viewModel.HideEmptyGames = false;
+        viewModel.SaveSettings();
+        Assert.False(JsonConvert.DeserializeObject<XAUSettings>(File.ReadAllText(path))!.HideEmptyGames);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, true)]
+    [InlineData(0, 250, 0, false)]   // unplayed title with achievements
+    [InlineData(0, 0, 11, false)]
+    public void IsEmptyTitle_OnlyMatchesTitlesWithoutAchievements(int current, int totalScore, int totalAchievements, bool expected) =>
+        Assert.Equal(expected, GamesViewModel.IsEmptyTitle(new BasicAchievementDetails
+        {
+            CurrentGamerscore = current, TotalGamerscore = totalScore, TotalAchievements = totalAchievements
+        }));
+
+    [Fact]
     public void SaveSettings_CapturesEventsMetadataOnlyAfterAcquiringWriteLock()
     {
         Directory.CreateDirectory(_directory);

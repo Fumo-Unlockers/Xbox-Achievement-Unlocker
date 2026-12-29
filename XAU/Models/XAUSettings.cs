@@ -10,6 +10,8 @@ public class XAUSettings
     public bool RegionOverride { get; set; }
     public bool UseAcrylic { get; set; }
     public bool PrivacyMode { get; set; }
+    // Hide titles without any achievements (0/0: demos, Win32 titles) from the games list.
+    public bool HideEmptyGames { get; set; } = true;
     public bool OAuthLogin { get; set; }
     public bool AutoGrabEventsToken { get; set; }
     // Account and stat diagnostics are opt-in. Explicitly enabled settings remain enabled.
